@@ -183,6 +183,24 @@ describe('FinanceStorage', () => {
       expect(data.records).toHaveLength(2);
       expect(data.categories).toContain('Зарплата');
     });
+
+    it('should keep the account currency when an empty currency list is saved', async () => {
+      const notePath = 'test/currencies.md';
+      await storage.updateMeta(notePath, { currency: 'USD' });
+      await storage.updateMeta(notePath, { currencies: [] });
+
+      const data = await storage.load(notePath);
+      expect(data.currencies).toEqual(['USD']);
+    });
+
+    it('should add the account currency to a saved currency list that omits it', async () => {
+      const notePath = 'test/currencies.md';
+      await storage.updateMeta(notePath, { currency: 'USD' });
+      await storage.updateMeta(notePath, { currencies: ['EUR'] });
+
+      const data = await storage.load(notePath);
+      expect(data.currencies).toEqual(['USD', 'EUR']);
+    });
   });
 
   describe('boundary validation', () => {

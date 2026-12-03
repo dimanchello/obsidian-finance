@@ -373,7 +373,7 @@ export class CurrencyTab {
       exchanges: this.ctx.data!.exchanges,
       providers: Array.from(new Set(this.ctx.data!.exchanges.map(e => e.provider))).filter((p): p is string => Boolean(p)),
       categories: this.ctx.data!.categories,
-      currencies: this.ctx.settings.customCurrencies,
+      currencies: this.ctx.currencies,
       accountCurrency: this.ctx.data!.currency,
       tr: this.ctx.tr,
       pluginId: this.ctx.pluginId,

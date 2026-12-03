@@ -5,14 +5,10 @@ import {
   FinanceRecord,
   DEFAULT_FILTER,
   SortField,
-  PAGE_SIZE_OPTIONS,
-  DEFAULT_ACCENT_COLOR,
 } from '../types';
 import { RecordModal } from '../RecordModal';
 import { ConfirmModal } from '../ConfirmModal';
-import { ImportExportModal } from '../ImportExportModal';
 import { AnalyticsView, type BarClickAction } from '../AnalyticsView';
-import { noteFilename } from '../utils';
 import { isoWeekRange, daysInMonth } from '../domain/dateMath';
 import { DataTable, DataTableApi, FilterControl } from '../ui/DataTable';
 import { renderCompactTransactionCard, dateRangeControls, compareValues } from '../ui/tabHelpers';
@@ -22,7 +18,7 @@ import { matchesAnyField, matchesStringFilter, matchesDateRange } from '../domai
 import { createTableStateAdapter } from './tabUtils';
 import { isFutureTransaction } from '../domain/records';
 
-type Panel = 'analytics' | 'filters' | 'settings';
+type Panel = 'analytics' | 'filters';
 
 export class RecordsTab {
   private ctx: ViewContext;
@@ -31,6 +27,7 @@ export class RecordsTab {
 
   private openPanel: Panel | null = null;
   private analyticsView: AnalyticsView | null = null;
+  onOpenSettings?: () => void;
 
   private get tr() { return this.ctx.tr; }
 
@@ -165,7 +162,12 @@ export class RecordsTab {
 
     mkToggle(`📈 ${this.tr.analytics}`, 'analytics', () => this.switchPanel('analytics', api));
     mkToggle(`🔍 ${this.tr.filters}`, 'filters', () => this.switchPanel('filters', api));
-    mkToggle(this.tr.settings, 'settings', () => this.switchPanel('settings', api));
+
+    const settingsBtn = toolbar.createEl('button', {
+      cls: 'finance-analytics-toggle-btn',
+      text: this.tr.settings,
+    });
+    settingsBtn.addEventListener('click', () => this.onOpenSettings?.());
 
     if (this.ctx.isMobile) {
       const bulkBtn = toolbar.createEl('button', {
@@ -198,9 +200,6 @@ export class RecordsTab {
       this.analyticsView.render();
     } else {
       this.analyticsView = null;
-    }
-    if (this.openPanel === 'settings') {
-      this.renderSettings(host.createDiv('finance-settings-panel'));
     }
   }
 
@@ -358,7 +357,7 @@ export class RecordsTab {
     new RecordModal(this.ctx.app, {
       initial: { ...rec }, records: this.ctx.data.records.filter(r => r.id !== rec.id),
       categories: this.ctx.data.categories, tags: this.ctx.data.tags, payers: this.ctx.data.payers,
-      currency: this.ctx.currency, settings: this.ctx.settings, pluginId: this.ctx.pluginId,
+      currency: this.ctx.currency, pluginId: this.ctx.pluginId,
       onSave: async updated => {
         await this.ctx.storage.updateRecord(this.ctx.accountId, updated);
         await this.reload();
@@ -373,20 +372,6 @@ export class RecordsTab {
       await this.ctx.storage.deleteRecord(this.ctx.accountId, rec.id);
       await this.reload();
       new Notice(this.tr.deleted);
-    }).open();
-  }
-
-  private openIEModal(mode: 'export' | 'import'): void {
-    if (!this.ctx.data) { new Notice(this.tr.loading); return; }
-    new ImportExportModal(this.ctx.app, {
-      noteName: this.ctx.data.name || noteFilename(this.ctx.accountId),
-      currency: this.ctx.currency,
-      records: this.ctx.data.records,
-      onImport: async recs => {
-        await this.ctx.storage.importRecords(this.ctx.accountId, recs);
-        await this.reload();
-      },
-      mode,
     }).open();
   }
 
@@ -425,90 +410,5 @@ export class RecordsTab {
     this.openPanel = null;
     this.ctx.saveState();
     this.render();
-  }
-
-  // ── Settings panel ───────────────────────────────────────────────────────
-
-  private renderSettings(el: HTMLElement): void {
-    if (!this.ctx.data) return;
-    const row = (): HTMLDivElement => el.createDiv('finance-settings-row');
-
-    const psRow = row();
-    psRow.createEl('label', { text: this.tr.pageSizeLabel, cls: CSS_CLASS.FINANCE_FILTER_LABEL });
-    const psSel = psRow.createEl('select', { cls: CSS_CLASS.FINANCE_FILTER_SELECT });
-    PAGE_SIZE_OPTIONS.forEach(n => {
-      const o = psSel.createEl('option', { text: String(n) });
-      o.value = String(n);
-      o.selected = n === this.ctx.state.pageSize;
-    });
-    psSel.addEventListener('change', () => {
-      this.ctx.state.pageSize = parseInt(psSel.value);
-      this.ctx.state.page = 0;
-      this.ctx.saveState();
-      this.render();
-    });
-
-    const acRow = row();
-    acRow.createEl('label', { text: this.tr.accentColor, cls: CSS_CLASS.FINANCE_FILTER_LABEL });
-    const acC = acRow.createDiv('finance-settings-controls');
-    const acIn = acC.createEl('input', { type: 'color', cls: 'finance-settings-color-input' });
-    acIn.value = this.ctx.data.accentColor ?? DEFAULT_ACCENT_COLOR;
-    const hexLabel = acC.createSpan({ text: acIn.value, cls: 'finance-settings-hex' });
-    acIn.addEventListener('input', () => {
-      void (async () => {
-        hexLabel.textContent = acIn.value;
-        await this.ctx.storage.updateMeta(this.ctx.accountId, { accentColor: acIn.value });
-        this.ctx.data = await this.ctx.storage.load(this.ctx.accountId);
-        this.applyAccentColor(acIn.value);
-      })();
-    });
-    const rstBtn = acC.createEl('button', { text: this.tr.resetColor, cls: 'finance-btn-cancel finance-btn-compact' });
-    rstBtn.addEventListener('click', () => {
-      void (async () => {
-        await this.ctx.storage.updateMeta(this.ctx.accountId, { accentColor: '' });
-        this.ctx.data = await this.ctx.storage.load(this.ctx.accountId);
-        this.applyAccentColor('');
-        acIn.value = DEFAULT_ACCENT_COLOR;
-        hexLabel.textContent = DEFAULT_ACCENT_COLOR;
-      })();
-    });
-
-    const ieRow = row();
-    ieRow.classList.add('finance-settings-sep');
-    ieRow.createEl('label', { text: this.tr.importExport, cls: CSS_CLASS.FINANCE_FILTER_LABEL });
-    const ieC = ieRow.createDiv('finance-settings-controls');
-    ieC.createEl('button', { cls: 'finance-add-btn finance-ie-btn', text: this.tr.export })
-      .addEventListener('click', () => this.openIEModal('export'));
-    ieC.createEl('button', { cls: 'finance-add-btn finance-ie-btn', text: this.tr.import })
-      .addEventListener('click', () => this.openIEModal('import'));
-
-    const dgRow = row();
-    dgRow.classList.add('finance-settings-danger');
-    dgRow.createEl('label', { text: this.tr.dangerZone, cls: 'finance-danger-label' });
-
-    el.createDiv('finance-danger-desc').textContent = this.tr.confirmDeleteAll;
-
-    const cfRow = row();
-    cfRow.classList.add('finance-settings-cf');
-    const cfIn = cfRow.createEl('input', {
-      type: 'text', cls: 'finance-input finance-input-danger', placeholder: this.tr.enterYes,
-    });
-    const delBtn = cfRow.createEl('button', { text: this.tr.deleteAllData, cls: 'finance-btn-danger' });
-    delBtn.addEventListener('click', () => {
-      void (async () => {
-        if (cfIn.value.trim() !== 'Yes') {
-          new Notice(this.tr.enterYes);
-          return;
-        }
-        await this.ctx.storage.resetAllData(this.ctx.accountId);
-        await this.reload();
-        new Notice(this.tr.allDataDeleted);
-      })();
-    });
-  }
-
-  private applyAccentColor(color: string): void {
-    if (color) this.el.style.setProperty('--ft-accent', color);
-    else this.el.style.removeProperty('--ft-accent');
   }
 }

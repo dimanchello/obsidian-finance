@@ -1,4 +1,4 @@
-import { PluginSettings, AccountMode } from './types';
+import { AccountMode } from './types';
 import { CSS_CLASS } from './constants';
 import { noteFilename } from './utils';
 import { ViewContext } from './context';
@@ -8,7 +8,6 @@ export type { AccountMode };
 export interface AccountHeaderOptions {
   ctx: ViewContext;
   notePath: string;
-  settings: PluginSettings;
   /** Current tab — read at click time, so it is a getter rather than a value. */
   getMode: () => AccountMode;
   onModeChange: (mode: AccountMode) => void;
@@ -30,6 +29,7 @@ export class AccountHeader {
 
   /** Per-tab buttons are rendered into this slot by the active tab. */
   actionsContainer!: HTMLElement;
+  private curWrap: HTMLElement | null = null;
 
   constructor(root: HTMLElement, options: AccountHeaderOptions) {
     this.root = root;
@@ -50,11 +50,16 @@ export class AccountHeader {
 
     const curWrap = left.createDiv('finance-currency-badge');
     curWrap.title = this.tr.changeCurrency;
+    this.curWrap = curWrap;
     this.renderCurrencyBadge(curWrap);
 
     this.actionsContainer = header.createDiv('finance-header-actions');
 
     this.renderModeDropdown(header);
+  }
+
+  refreshCurrencyBadge(): void {
+    if (this.curWrap) this.renderCurrencyBadge(this.curWrap);
   }
 
   /** Highlights the "•••" button while a tab reachable only from it is active. */
@@ -144,7 +149,7 @@ export class AccountHeader {
 
       const popup = wrap.createDiv('finance-cur-popup');
 
-      this.o.settings.customCurrencies.forEach(c => {
+      this.o.ctx.currencies.forEach(c => {
         const btn = popup.createEl('button', { text: c, cls: 'finance-cur-option' });
         if (c === cur) btn.addClass('active');
         btn.addEventListener('click', ev => {

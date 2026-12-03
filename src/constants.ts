@@ -242,6 +242,7 @@ export const SORT_DIR = {
 export const MONTHS_IN_QUARTER = 3;
 export const MONTHS_IN_YEAR = 12;
 export const DECIMAL_PLACES = 2;
+export const PERCENT_DECIMALS = 1;
 export const DIGIT_CHARS = '0123456789';
 
 // ── HTML Input Attributes ─────────────────────────────────────────────────
@@ -266,3 +267,24 @@ export const SVG_ATTR = {
 export const JSON_INDENT_SPACES = 2;
 export const EXPORT_PREVIEW_MAX_LENGTH = 600;
 export const ZERO_TIMEOUT_MS = 0;
+
+// ── HTML Export Sections ──────────────────────────────────────────────────
+
+export const HtmlExportSection = {
+  OVERVIEW: 'overview',
+  RECORDS: 'records',
+  DEBTS: 'debts',
+  CREDITS: 'credits',
+  DEPOSITS: 'deposits',
+  CURRENCY: 'currency',
+} as const;
+export type HtmlExportSection = (typeof HtmlExportSection)[keyof typeof HtmlExportSection];
+
+export const HTML_EXPORT_SECTIONS: readonly HtmlExportSection[] = [
+  HtmlExportSection.OVERVIEW,
+  HtmlExportSection.RECORDS,
+  HtmlExportSection.DEBTS,
+  HtmlExportSection.CREDITS,
+  HtmlExportSection.DEPOSITS,
+  HtmlExportSection.CURRENCY,
+] as const;

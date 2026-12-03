@@ -42,18 +42,19 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
 
   constructor(app: App, options: CurrencyExchangeModalOptions) {
     const initial = options.initial;
+    const isEdit = !!initial?.id;
     const now = new Date();
     super(app, {
       entity: {
         id: crypto.randomUUID(),
         createdAt: Date.now(),
         date: getTodayStr(),
-        time: initial
+        time: isEdit
           ? ''
           : `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`,
         type: CurrencyOperationType.BUY,
         amountInAccountCurrency: 0,
-        targetCurrency: initial ? '' : (options.currencies[0] ?? ''),
+        targetCurrency: isEdit ? '' : (options.currencies[0] ?? ''),
         targetAmount: 0,
         exchangeRate: 0,
         provider: '',
@@ -61,7 +62,7 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
         attachmentPath: '',
         ...initial,
       },
-      isEdit: !!initial?.id,
+      isEdit,
       onSave: entity => { void options.onSave(entity); },
     });
     this.options = options;

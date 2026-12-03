@@ -1,7 +1,7 @@
 import { App, Platform } from 'obsidian';
 import { CSS_CLASS } from './constants';
 import { 
-  FinanceRecord, RecordType, PluginSettings,
+  FinanceRecord, RecordType,
   AUTOFILL_BADGE_MS, AUTOFILL_DEBOUNCE_MS, MODAL_FOCUS_DELAY_MS,
   MOBILE_BREAKPOINT,
 } from './types';
@@ -21,7 +21,6 @@ export interface RecordModalOptions {
   tags:       string[];
   payers:     string[];
   currency:   string;
-  settings:   PluginSettings;
   pluginId:   string;
   onSave:     (r: FinanceRecord) => void | Promise<void>;
 }

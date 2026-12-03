@@ -8,6 +8,7 @@ import { getTodayStr, getTodayTime } from './utils';
 import { applyAutoTransactions, type AutoTxDeps } from './domain/autoTransactions';
 import { reconcileAllDebts, type DebtRecordLabels } from './domain/debtReconciliation';
 import { RecordModal } from './RecordModal';
+import { AccountSettingsModal } from './modals/AccountSettingsModal';
 import { ViewContext } from './context';
 import { AccountHeader } from './AccountHeader';
 import { AutoTxScheduler } from './AutoTxScheduler';
@@ -23,7 +24,6 @@ export class AccountView extends MarkdownRenderChild {
   private root:     HTMLElement;
   private accountId: string;
   private storage:  FinanceStorage;
-  private settings: PluginSettings;
   private pluginId: string;
   private ctx:      ViewContext;
   private header:   AccountHeader;
@@ -39,7 +39,7 @@ export class AccountView extends MarkdownRenderChild {
   ) {
     super(root);
     this.app = app; this.root = root; this.accountId = accountId;
-    this.storage = storage; this.settings = settings; this.pluginId = pluginId;
+    this.storage = storage; this.pluginId = pluginId;
     this.ctx = new ViewContext(app, storage, accountId, pluginId, settings, root);
 
     this.scheduler = new AutoTxScheduler(() => { void this.refreshAndRender(); });
@@ -47,7 +47,6 @@ export class AccountView extends MarkdownRenderChild {
     this.header = new AccountHeader(root, {
       ctx: this.ctx,
       notePath,
-      settings,
       getMode: () => this.mode,
       onModeChange: mode => {
         this.mode = mode;
@@ -195,7 +194,9 @@ export class AccountView extends MarkdownRenderChild {
     incBtn.addEventListener('click', () => { this.mode = AccountMode.RECORDS; this.renderBodyContent(); this.openAddModal(RecordType.INCOME); });
     expBtn.addEventListener('click', () => { this.mode = AccountMode.RECORDS; this.renderBodyContent(); this.openAddModal(RecordType.EXPENSE); });
 
-    new RecordsTab(this.ctx, body).render();
+    const tab = new RecordsTab(this.ctx, body);
+    tab.onOpenSettings = () => this.openSettingsModal();
+    tab.render();
   }
 
   private renderDebtsTab(body: HTMLElement): void {
@@ -231,6 +232,23 @@ export class AccountView extends MarkdownRenderChild {
     this.renderBodyContent();
   }
 
+  private openSettingsModal(): void {
+    new AccountSettingsModal(this.app, {
+      ctx: this.ctx,
+      onRefresh: async () => {
+        this.ctx.data = await this.storage.load(this.accountId);
+        this.renderBodyContent();
+      },
+      onAccentColorChange: color => {
+        this.applyAccentColor(color);
+      },
+      onCurrenciesChange: () => {
+        this.header.refreshCurrencyBadge();
+        this.renderBodyContent();
+      },
+    }).open();
+  }
+
   private applyAccentColor(color: string): void {
     // Empty string would set the property to "" rather than falling back to the theme
     if (color) this.root.style.setProperty('--ft-accent', color);
@@ -246,7 +264,6 @@ export class AccountView extends MarkdownRenderChild {
       tags: this.data.tags,
       payers: this.data.payers,
       currency: this.ctx.currency,
-      settings: this.settings,
       pluginId: this.pluginId,
       onSave: async rec => {
         await this.storage.addRecord(this.accountId, rec);

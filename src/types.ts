@@ -91,6 +91,7 @@ export interface AccountMeta {
   name:         string;   // custom display name; "" → use note filename
   currency:     string;   // "₽" | "$" | "BTC" etc.
   accentColor?: string | undefined;   // custom accent color for this account
+  currencies?:  string[] | undefined; // available currencies for this account
 }
 
 export interface AccountData extends AccountMeta {

@@ -480,6 +480,64 @@ export interface Translations {
   importEmptyFile: string;
   exportFormatCsv: string;
   exportFormatJson: string;
+  exportFormatHtml: string;
+  htmlExportTitle: string;
+  htmlExportPageSize: string;
+  htmlExportAttachments: string;
+  htmlExportFolder: string;
+  htmlExportFolderPlaceholder: string;
+  htmlExportBrowse: string;
+  htmlExportBtn: string;
+  htmlExportFolderRequired: string;
+  htmlExportSuccess: string;
+  htmlExportSuccessNoRecords: string;
+  htmlExportError: string;
+  htmlExportPage: string;
+  htmlExportOf: string;
+  htmlExportPrev: string;
+  htmlExportNext: string;
+  htmlExportTotalRecords: string;
+  htmlExportExportedAt: string;
+  htmlExportPeriod: string;
+  htmlExportDateFrom: string;
+  htmlExportDateTo: string;
+  htmlExportPeriodInvalid: string;
+  htmlExportPeriodAll: string;
+  htmlExportPresetMonth: string;
+  htmlExportPresetHalfYear: string;
+  htmlExportPresetYear: string;
+  htmlExportDetails: string;
+  htmlExportMovementsCount: string;
+  htmlExportPaymentsCount: string;
+  htmlExportAccrualsCount: string;
+  htmlExportInterestPart: string;
+  htmlExportPrincipalPart: string;
+  htmlExportSections: string;
+  htmlExportSectionsRequired: string;
+  htmlExportSectionOverview: string;
+  htmlExportSectionOverviewDesc: string;
+  htmlExportSectionRecords: string;
+  htmlExportSectionRecordsDesc: string;
+  htmlExportSectionDebts: string;
+  htmlExportSectionDebtsDesc: string;
+  htmlExportSectionCredits: string;
+  htmlExportSectionCreditsDesc: string;
+  htmlExportSectionDeposits: string;
+  htmlExportSectionDepositsDesc: string;
+  htmlExportSectionCurrency: string;
+  htmlExportSectionCurrencyDesc: string;
+  htmlExportBrokenLinksWarning: string;
+  htmlExportBrokenLinksDangling: string;
+  htmlExportBrokenLinkLabel: string;
+  htmlExportLinkedTo: string;
+  htmlExportTheme: string;
+  htmlExportThemeAuto: string;
+  htmlExportThemeLight: string;
+  htmlExportThemeDark: string;
+  htmlExportMonthsUnit: string;
+  htmlExportAbsolutePathUnsupported: string;
+  confirmDeleteCurrencyWithRecords: string;
+  confirmChangeAccountCurrency: string;
   // Analytics shared
   dateRange: string;
   groupByType: string;
@@ -969,7 +1027,7 @@ const ru: Translations = {
   fieldDescriptionsSub: 'Краткое описание каждого поля формы вклада',
   currencyManagement: 'Управление валютами',
   addCurrency: 'Добавить свою валюту',
-  addCurrencyDesc: 'Только добавленные здесь валюты будут доступны для выбора в счетах.',
+  addCurrencyDesc: 'Валюты, доступные для выбора в этом счёте и операциях обмена.',
   currencyPlaceholder: 'напр. CNY, KRW, INR…',
   templateInserted: '✅ Шаблон счёта вставлен',
   commandInsertTemplate: 'Вставить шаблон счёта',
@@ -1159,6 +1217,64 @@ const ru: Translations = {
   importEmptyFile: 'Файл пустой',
   exportFormatCsv: 'CSV',
   exportFormatJson: 'JSON',
+  exportFormatHtml: 'HTML',
+  htmlExportTitle: 'Экспорт в HTML',
+  htmlExportPageSize: 'Записей на странице',
+  htmlExportAttachments: 'Экспортировать вложения',
+  htmlExportFolder: 'Папка назначения',
+  htmlExportFolderPlaceholder: 'finance-export/account',
+  htmlExportBrowse: 'Обзор…',
+  htmlExportBtn: 'Экспортировать',
+  htmlExportFolderRequired: 'Укажите папку назначения',
+  htmlExportSuccess: 'HTML-экспорт завершён ({count} зап.) → {folder}',
+  htmlExportSuccessNoRecords: 'HTML-экспорт завершён → {folder}',
+  htmlExportError: 'Ошибка HTML-экспорта: {error}',
+  htmlExportPage: 'Страница',
+  htmlExportOf: 'из',
+  htmlExportPrev: 'Назад',
+  htmlExportNext: 'Вперёд',
+  htmlExportTotalRecords: 'Всего записей',
+  htmlExportExportedAt: 'Экспортировано',
+  htmlExportPeriod: 'Период (опционально)',
+  htmlExportDateFrom: 'От',
+  htmlExportDateTo: 'До',
+  htmlExportPeriodInvalid: 'Дата «От» не может быть позже даты «До»',
+  htmlExportPeriodAll: 'За всё время',
+  htmlExportPresetMonth: 'За месяц',
+  htmlExportPresetHalfYear: 'За полгода',
+  htmlExportPresetYear: 'За год',
+  htmlExportDetails: 'Детали',
+  htmlExportMovementsCount: 'Движения ({count})',
+  htmlExportPaymentsCount: 'Платежи ({count})',
+  htmlExportAccrualsCount: 'Начисления и операции ({count})',
+  htmlExportInterestPart: 'Проценты',
+  htmlExportPrincipalPart: 'Основной долг',
+  htmlExportSections: 'Разделы для экспорта',
+  htmlExportSectionsRequired: 'Выберите хотя бы один раздел для экспорта',
+  htmlExportSectionOverview: 'Статистика и обзор',
+  htmlExportSectionOverviewDesc: 'Сводные показатели, баланс, активы, обязательства и разбивка по месяцам и категориям',
+  htmlExportSectionRecords: 'Операции',
+  htmlExportSectionRecordsDesc: 'Список доходов и расходов с фильтрацией по периоду, пагинацией и вложениями',
+  htmlExportSectionDebts: 'Долги',
+  htmlExportSectionDebtsDesc: 'Выданные и полученные долги с остатками, сроками и движениями',
+  htmlExportSectionCredits: 'Кредиты',
+  htmlExportSectionCreditsDesc: 'Активные и погашенные кредиты, банки, ставки и ежемесячные платежи',
+  htmlExportSectionDeposits: 'Вклады',
+  htmlExportSectionDepositsDesc: 'Открытые и закрытые вклады, ставки, сроки и начисления',
+  htmlExportSectionCurrency: 'Валюты',
+  htmlExportSectionCurrencyDesc: 'Валютные операции и текущие балансы по каждой валюте',
+  htmlExportBrokenLinksWarning: 'Внимание: {count} связ. опер. ссылаются на разделы, которые не выбраны или вне периода ({sections}). Ссылки на них в HTML будут разорваны.',
+  htmlExportBrokenLinksDangling: 'Внимание: {count} связ. опер. ссылаются на удалённые записи. Ссылки на них в HTML будут разорваны.',
+  htmlExportBrokenLinkLabel: 'Связь недоступна',
+  htmlExportLinkedTo: 'Связано',
+  htmlExportTheme: 'Тема оформления',
+  htmlExportThemeAuto: 'Системная',
+  htmlExportThemeLight: 'Светлая тема',
+  htmlExportThemeDark: 'Тёмная тема',
+  htmlExportMonthsUnit: 'мес.',
+  htmlExportAbsolutePathUnsupported: 'Абсолютные пути доступны только в десктопной версии. Укажите папку внутри хранилища.',
+  confirmDeleteCurrencyWithRecords: 'По валюте {currency} есть записи ({count}). Вы уверены, что хотите удалить её из списка?',
+  confirmChangeAccountCurrency: 'Валюта счёта «{from}» будет изменена на «{to}». Суммы не конвертируются. Продолжить?',
   dateRange: 'Диапазон дат',
   groupByType: 'По типу',
   groupByBank: 'По банку',
@@ -1644,7 +1760,7 @@ const en: Translations = {
   fieldDescriptionsSub: 'Brief description of each deposit form field',
   currencyManagement: 'Currency management',
   addCurrency: 'Add custom currency',
-  addCurrencyDesc: 'Only currencies added here will be available for selection in accounts.',
+  addCurrencyDesc: 'Currencies available for selection in this account and currency operations.',
   currencyPlaceholder: 'e.g. CNY, KRW, INR…',
   templateInserted: '✅ Account template inserted',
   commandInsertTemplate: 'Insert account template',
@@ -1834,6 +1950,64 @@ const en: Translations = {
   importEmptyFile: 'File is empty',
   exportFormatCsv: 'CSV',
   exportFormatJson: 'JSON',
+  exportFormatHtml: 'HTML',
+  htmlExportTitle: 'HTML Export',
+  htmlExportPageSize: 'Records per page',
+  htmlExportAttachments: 'Export attachments',
+  htmlExportFolder: 'Destination folder',
+  htmlExportFolderPlaceholder: 'finance-export/account',
+  htmlExportBrowse: 'Browse…',
+  htmlExportBtn: 'Export',
+  htmlExportFolderRequired: 'Please specify a destination folder',
+  htmlExportSuccess: 'HTML exported ({count} records) → {folder}',
+  htmlExportSuccessNoRecords: 'HTML export completed → {folder}',
+  htmlExportError: 'HTML export error: {error}',
+  htmlExportPage: 'Page',
+  htmlExportOf: 'of',
+  htmlExportPrev: 'Prev',
+  htmlExportNext: 'Next',
+  htmlExportTotalRecords: 'Total records',
+  htmlExportExportedAt: 'Exported at',
+  htmlExportPeriod: 'Period (optional)',
+  htmlExportDateFrom: 'From',
+  htmlExportDateTo: 'To',
+  htmlExportPeriodInvalid: '"From" date cannot be later than "To" date',
+  htmlExportPeriodAll: 'All time',
+  htmlExportPresetMonth: 'Last month',
+  htmlExportPresetHalfYear: 'Last 6 months',
+  htmlExportPresetYear: 'Last year',
+  htmlExportDetails: 'Details',
+  htmlExportMovementsCount: 'Movements ({count})',
+  htmlExportPaymentsCount: 'Payments ({count})',
+  htmlExportAccrualsCount: 'Accruals & ops ({count})',
+  htmlExportInterestPart: 'Interest',
+  htmlExportPrincipalPart: 'Principal',
+  htmlExportSections: 'Sections to export',
+  htmlExportSectionsRequired: 'Select at least one section to export',
+  htmlExportSectionOverview: 'Overview & Statistics',
+  htmlExportSectionOverviewDesc: 'Summary metrics, balance, assets, liabilities, monthly & category breakdowns',
+  htmlExportSectionRecords: 'Records',
+  htmlExportSectionRecordsDesc: 'Income and expense operations with period filter, pagination, and attachments',
+  htmlExportSectionDebts: 'Debts',
+  htmlExportSectionDebtsDesc: 'Lent and borrowed debts with balances, due dates, and movements',
+  htmlExportSectionCredits: 'Credits',
+  htmlExportSectionCreditsDesc: 'Active and paid credits, banks, interest rates, and monthly payments',
+  htmlExportSectionDeposits: 'Deposits',
+  htmlExportSectionDepositsDesc: 'Active and closed deposits, interest rates, terms, and accruals',
+  htmlExportSectionCurrency: 'Currency',
+  htmlExportSectionCurrencyDesc: 'Currency exchange operations and current balances per currency',
+  htmlExportBrokenLinksWarning: 'Warning: {count} linked record(s) reference sections that are not selected or outside the period ({sections}). Links to them in HTML will be broken.',
+  htmlExportBrokenLinksDangling: 'Warning: {count} linked record(s) reference deleted entries. Links to them in HTML will be broken.',
+  htmlExportBrokenLinkLabel: 'Link unavailable',
+  htmlExportLinkedTo: 'Linked',
+  htmlExportTheme: 'Theme',
+  htmlExportThemeAuto: 'System',
+  htmlExportThemeLight: 'Light theme',
+  htmlExportThemeDark: 'Dark theme',
+  htmlExportMonthsUnit: 'mo',
+  htmlExportAbsolutePathUnsupported: 'Absolute paths are only available in the desktop app. Please use a folder inside the vault.',
+  confirmDeleteCurrencyWithRecords: 'Currency {currency} has {count} record(s). Are you sure you want to remove it from the list?',
+  confirmChangeAccountCurrency: 'The account currency will change from "{from}" to "{to}". Amounts are not converted. Continue?',
   dateRange: 'Date range',
   groupByType: 'By type',
   groupByBank: 'By bank',

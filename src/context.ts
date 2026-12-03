@@ -8,6 +8,7 @@ import { CSS_CLASS, RecordType} from './constants';
 import { renderStatCard, type StatCardItem } from './ui/statCards';
 
 import { isFutureTransaction } from './domain/records';
+import { ensureAccountCurrency } from './domain/accountCurrencies';
 
 export class ViewContext {
   app: App;
@@ -62,6 +63,16 @@ export class ViewContext {
 
   get currency(): string {
     return this._data?.currency ?? this.settings.defaultCurrency;
+  }
+
+  get currencies(): string[] {
+    const accountCurrencies = this._data?.currencies;
+    const list = accountCurrencies && accountCurrencies.length > 0
+      ? accountCurrencies
+      : this.settings.customCurrencies;
+    // The account currency is always offered, even when it is missing from an
+    // older account list or from the global defaults.
+    return ensureAccountCurrency(list, this.currency);
   }
 
   /** state.json is the single source of truth: it survives reinstalls and travels with the account. */

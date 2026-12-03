@@ -1,7 +1,16 @@
-import { MarkdownPostProcessorContext, Notice, Plugin, PluginSettingTab, App, Setting, TFile, SettingDefinitionItem } from 'obsidian';
+import {
+  App,
+  MarkdownPostProcessorContext,
+  Notice,
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  SettingDefinitionItem,
+  TFile,
+} from 'obsidian';
 import { FinanceStorage } from './src/storage';
 import { AccountView }    from './src/AccountView';
-import { PluginSettings, DEFAULT_SETTINGS, MINT_GUARD_MS, CODE_BLOCK_LANGUAGES } from './src/types';
+import { PluginSettings, DEFAULT_SETTINGS, MINT_GUARD_MS, CODE_BLOCK_LANGUAGES, PAGE_SIZE_OPTIONS } from './src/types';
 import { getLocaleFromApp, t } from './src/i18n';
 import { collectAccountIds, insertAccountId, newAccountId, parseAccountId } from './src/domain/accountId';
 import { OrphanedAccountsModal } from './src/OrphanedAccountsModal';
@@ -55,7 +64,8 @@ export default class FinanceManagerPlugin extends Plugin {
         const template = '```finance-account\n\n```';
         editor.replaceSelection(template);
         const cursor = editor.getCursor();
-        editor.setCursor(cursor.line - 1, 0);        const tr = t(getLocaleFromApp(this.app));
+        editor.setCursor(cursor.line - 1, 0);
+        const tr = t(getLocaleFromApp(this.app));
         new Notice(tr.templateInserted);
       },
     });
@@ -146,6 +156,9 @@ export default class FinanceManagerPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<PluginSettings> | null | undefined;
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
+    // Never share the default array with the module-level constant: the settings
+    // tab mutates this list in place.
+    this.settings.customCurrencies = [...(loaded?.customCurrencies ?? DEFAULT_SETTINGS.customCurrencies)];
   }
 
   async saveSettings(): Promise<void> {
@@ -171,9 +184,10 @@ class FinanceSettingTab extends PluginSettingTab {
 
   override async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === 'defaultPageSize') {
-      this.plugin.settings.defaultPageSize = parseInt(value as string, 10) || 50;
+      this.plugin.settings.defaultPageSize =
+        parseInt(value as string, 10) || DEFAULT_SETTINGS.defaultPageSize;
     } else if (key === 'defaultCurrency') {
-      this.plugin.settings.defaultCurrency = (value as string) || '₽';
+      this.plugin.settings.defaultCurrency = (value as string) || DEFAULT_SETTINGS.defaultCurrency;
     } else {
       (this.plugin.settings as unknown as Record<string, unknown>)[key] = value;
     }
@@ -184,33 +198,51 @@ class FinanceSettingTab extends PluginSettingTab {
     const tr = t(getLocaleFromApp(this.app));
     return [
       {
-        name: tr.defaultCurrency,
-        desc: tr.defaultCurrencyDesc,
-        control: {
-          type: 'text',
-          key: 'defaultCurrency',
-          defaultValue: '₽',
-        },
-      },
-      {
-        name: tr.pageSize,
-        control: {
-          type: 'dropdown',
-          key: 'defaultPageSize',
-          defaultValue: String(this.plugin.settings.defaultPageSize),
-          options: { '25': '25', '50': '50', '100': '100', '200': '200', '500': '500' },
-        },
+        type: 'group',
+        heading: tr.pluginTitle,
+        items: [
+          {
+            name: tr.defaultCurrency,
+            desc: tr.defaultCurrencyDesc,
+            control: {
+              type: 'text',
+              key: 'defaultCurrency',
+              defaultValue: DEFAULT_SETTINGS.defaultCurrency,
+            },
+          },
+          {
+            name: tr.pageSize,
+            control: {
+              type: 'dropdown',
+              key: 'defaultPageSize',
+              defaultValue: String(this.plugin.settings.defaultPageSize),
+              options: this.pageSizeOptions(),
+            },
+          },
+        ],
       },
       {
         name: tr.currencyManagement,
         render: (setting: Setting) => {
-          this.renderCurrencySection(setting.settingEl);
+          setting.settingEl.empty();
+          setting.settingEl.addClass('finance-settings-custom-section');
+          setting.settingEl.createDiv({
+            cls: 'finance-settings-section-title',
+            text: tr.currencyManagement,
+          });
+          this.renderCurrencySection(setting.settingEl, false);
         },
       },
       {
         name: tr.howToUse,
         render: (setting: Setting) => {
-          this.renderUsageSection(setting.settingEl);
+          setting.settingEl.empty();
+          setting.settingEl.addClass('finance-settings-custom-section');
+          setting.settingEl.createDiv({
+            cls: 'finance-settings-section-title',
+            text: tr.howToUse,
+          });
+          this.renderUsageSection(setting.settingEl, false);
         },
       },
     ];
@@ -231,57 +263,74 @@ class FinanceSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName(tr.defaultCurrency)
       .setDesc(tr.defaultCurrencyDesc)
-      .addText(t => t.setPlaceholder('₽').setValue(this.plugin.settings.defaultCurrency)
-        .onChange(async v => { this.plugin.settings.defaultCurrency = v || '₽'; await this.plugin.saveSettings(); }));
+      .addText(text => text
+        .setPlaceholder(DEFAULT_SETTINGS.defaultCurrency)
+        .setValue(this.plugin.settings.defaultCurrency)
+        .onChange(async value => {
+          this.plugin.settings.defaultCurrency = value || DEFAULT_SETTINGS.defaultCurrency;
+          await this.plugin.saveSettings();
+        }));
 
     new Setting(containerEl)
       .setName(tr.pageSize)
-      .addDropdown(d => d
-        .addOptions({ '25':'25','50':'50','100':'100','200':'200','500':'500' })
+      .addDropdown(dropdown => dropdown
+        .addOptions(this.pageSizeOptions())
         .setValue(String(this.plugin.settings.defaultPageSize))
-        .onChange(async v => { this.plugin.settings.defaultPageSize = parseInt(v, 10); await this.plugin.saveSettings(); }));
+        .onChange(async value => {
+          this.plugin.settings.defaultPageSize =
+            parseInt(value, 10) || DEFAULT_SETTINGS.defaultPageSize;
+          await this.plugin.saveSettings();
+        }));
 
     this.renderCurrencySection(containerEl);
     this.renderUsageSection(containerEl);
   }
 
-  private renderCurrencySection(containerEl: HTMLElement): void {
+  private pageSizeOptions(): Record<string, string> {
+    return Object.fromEntries(PAGE_SIZE_OPTIONS.map(size => [String(size), String(size)]));
+  }
+
+  private renderCurrencySection(containerEl: HTMLElement, withHeading = true): void {
     const tr = t(getLocaleFromApp(this.app));
-    new Setting(containerEl)
-      .setName(tr.currencyManagement)
-      .setHeading();
+    if (withHeading) {
+      new Setting(containerEl)
+        .setName(tr.currencyManagement)
+        .setHeading();
+    }
 
     const currencyListEl = containerEl.createDiv('finance-currency-list');
 
-    const renderCurrencyList = () => {
+    const renderCurrencyList = (): void => {
       currencyListEl.empty();
 
-      this.plugin.settings.customCurrencies.forEach((c, i) => {
+      this.plugin.settings.customCurrencies.forEach((currency, index) => {
         const row = currencyListEl.createDiv('finance-currency-row');
         row.draggable = true;
-        row.setAttribute('data-index', String(i));
+        row.setAttribute('data-index', String(index));
 
         row.createSpan({ text: '⠿', cls: 'finance-currency-grip' });
-        row.createSpan({ text: c });
-        const rmBtn = row.createEl('button', { text: '×', cls: 'finance-currency-remove' });
-        rmBtn.addEventListener('click', () => {
-          this.plugin.settings.customCurrencies.splice(i, 1);
-          void this.plugin.saveSettings();
-          renderCurrencyList();
-        });
+        row.createSpan({ text: currency });
+        if (this.plugin.settings.customCurrencies.length > 1) {
+          const removeBtn = row.createEl('button', { text: '×', cls: 'finance-currency-remove' });
+          removeBtn.addEventListener('click', () => {
+            this.plugin.settings.customCurrencies.splice(index, 1);
+            void this.plugin.saveSettings();
+            renderCurrencyList();
+          });
+        }
 
-        row.addEventListener('dragstart', (e) => {
+        row.addEventListener('dragstart', event => {
           row.addClass('finance-currency-dragging');
-          if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', String(i));
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(index));
           }
         });
 
-        row.addEventListener('dragover', (e) => {
-          e.preventDefault();
-          if (e.dataTransfer) {
-            e.dataTransfer.dropEffect = 'move';
+        row.addEventListener('dragover', event => {
+          event.preventDefault();
+          if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = 'move';
           }
           currencyListEl.querySelectorAll('.finance-currency-row').forEach(el => el.removeClass('finance-currency-drop-target'));
           row.addClass('finance-currency-drop-target');
@@ -291,24 +340,27 @@ class FinanceSettingTab extends PluginSettingTab {
           row.removeClass('finance-currency-drop-target');
         });
 
-        row.addEventListener('drop', (e) => {
-          e.preventDefault();
+        row.addEventListener('drop', event => {
+          event.preventDefault();
           row.removeClass('finance-currency-drop-target');
-          const rawFrom = e.dataTransfer?.getData('text/plain');
-          const fromIdx = rawFrom ? parseInt(rawFrom, 10) : NaN;
+          const rawFrom = event.dataTransfer?.getData('text/plain');
+          const fromIndex = rawFrom ? parseInt(rawFrom, 10) : NaN;
           const rawTo = row.getAttribute('data-index');
-          const toIdx = rawTo !== null ? parseInt(rawTo, 10) : NaN;
-          if (isNaN(fromIdx) || isNaN(toIdx) || fromIdx === toIdx) return;
+          const toIndex = rawTo !== null ? parseInt(rawTo, 10) : NaN;
+          if (isNaN(fromIndex) || isNaN(toIndex) || fromIndex === toIndex) return;
           const currencies = this.plugin.settings.customCurrencies;
-          const [moved] = currencies.splice(fromIdx, 1);
+          const [moved] = currencies.splice(fromIndex, 1);
           if (!moved) return;
-          currencies.splice(toIdx, 0, moved);
+          currencies.splice(toIndex, 0, moved);
           void this.plugin.saveSettings();
           renderCurrencyList();
         });
 
         row.addEventListener('dragend', () => {
-          currencyListEl.querySelectorAll('.finance-currency-row').forEach(el => el.removeClass('finance-currency-dragging finance-currency-drop-target'));
+          currencyListEl.querySelectorAll('.finance-currency-row').forEach(el => {
+            el.removeClass('finance-currency-dragging');
+            el.removeClass('finance-currency-drop-target');
+          });
         });
       });
     };
@@ -317,28 +369,25 @@ class FinanceSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName(tr.addCurrency)
       .setDesc(tr.addCurrencyDesc)
-      .addText(t => {
-        const input = t;
-        t.setPlaceholder(tr.currencyPlaceholder);
-        t.inputEl.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            const v = t.getValue().trim();
-            if (v && !this.plugin.settings.customCurrencies.includes(v)) {
-              this.plugin.settings.customCurrencies.push(v);
-              void this.plugin.saveSettings();
-              renderCurrencyList();
-              t.setValue('');
-            }
+      .addText(text => {
+        text.setPlaceholder(tr.currencyPlaceholder);
+        text.inputEl.addEventListener('keydown', event => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          const value = text.getValue().trim();
+          if (value && !this.plugin.settings.customCurrencies.includes(value)) {
+            this.plugin.settings.customCurrencies.push(value);
+            void this.plugin.saveSettings();
+            renderCurrencyList();
+            text.setValue('');
           }
         });
-        return input;
       })
-      .addButton(btn => btn.setButtonText('+').onClick(() => {
-        const inputEl = btn.buttonEl.parentElement?.querySelector('input');
-        const v = inputEl?.value?.trim() || '';
-        if (v && !this.plugin.settings.customCurrencies.includes(v)) {
-          this.plugin.settings.customCurrencies.push(v);
+      .addButton(button => button.setButtonText('+').onClick(() => {
+        const inputEl = button.buttonEl.parentElement?.querySelector('input');
+        const value = inputEl?.value?.trim() || '';
+        if (value && !this.plugin.settings.customCurrencies.includes(value)) {
+          this.plugin.settings.customCurrencies.push(value);
           void this.plugin.saveSettings();
           renderCurrencyList();
           if (inputEl) inputEl.value = '';
@@ -346,13 +395,15 @@ class FinanceSettingTab extends PluginSettingTab {
       }));
   }
 
-  private renderUsageSection(containerEl: HTMLElement): void {
+  private renderUsageSection(containerEl: HTMLElement, withHeading = true): void {
     const tr = t(getLocaleFromApp(this.app));
-    new Setting(containerEl)
-      .setName(tr.howToUse)
-      .setHeading();
-    const ul = containerEl.createEl('ul', { cls: 'finance-settings-list' });
+    if (withHeading) {
+      new Setting(containerEl)
+        .setName(tr.howToUse)
+        .setHeading();
+    }
+    const list = containerEl.createEl('ul', { cls: 'finance-settings-list' });
     const usage4Text = tr.usage4.replace('{configDir}', this.app.vault.configDir);
-    [tr.usage1, tr.usage2, tr.usage3, usage4Text].forEach(text => ul.createEl('li', { text }));
+    [tr.usage1, tr.usage2, tr.usage3, usage4Text].forEach(text => list.createEl('li', { text }));
   }
 }

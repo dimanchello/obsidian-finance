@@ -1,4 +1,4 @@
-import { CurrencyExchange, CURRENCY_ROUNDING_PRECISION, CurrencyOperationType } from '../types';
+import { AccountData, CurrencyExchange, CURRENCY_ROUNDING_PRECISION, CurrencyOperationType } from '../types';
 import { isFutureTransaction } from './records';
 
 export function getCurrencyBalance(exchanges: CurrencyExchange[], currency: string, now = new Date()): number {
@@ -82,4 +82,23 @@ export function getCurrencyHistory(exchanges: CurrencyExchange[], currency: stri
       runningBalance: Math.round(currentBalance * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION,
     };
   });
+}
+
+/**
+ * Counts how many entities in the account reference the given currency.
+ * Exchanges reference `targetCurrency`; primary-currency records, debts, credits,
+ * and deposits belong to `data.currency`.
+ */
+export function countCurrencyUsage(data: AccountData, currency: string): number {
+  const exchangeCount = data.exchanges.filter(e => e.targetCurrency === currency).length;
+  if (currency === data.currency) {
+    return (
+      exchangeCount +
+      data.records.length +
+      data.debts.length +
+      data.credits.length +
+      data.deposits.length
+    );
+  }
+  return exchangeCount;
 }

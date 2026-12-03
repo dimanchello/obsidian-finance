@@ -114,7 +114,7 @@ Each account has tabs, switched via the `•••` menu:
 - Attached to records and open in Obsidian
 
 ### Import / Export
-**Export:** CSV, JSON, XML
+**Export:** CSV, JSON, XML, HTML. The HTML export produces a standalone multi-page site with overview, records, debts, credits, deposits and currency sections, a period filter, light/dark themes and optional attachments.
 
 **Import:**
 1. Select file (.csv / .json / .xml)
@@ -178,6 +178,8 @@ Each account has tabs, switched via the `•••` menu:
 - **Currency management**: add, remove, reorder currencies via drag-and-drop
 - **Records per page**
 
+Per-account settings are available via **⚙️ Settings** in the records toolbar: page size, accent color, the account's currency list, import/export and data reset. The currency badge in the account header switches the account currency; removing the active currency always asks for confirmation.
+
 ### Commands
 
 **Find orphaned accounts** — shows data folders whose `id` does not appear in any note. This can happen if a note was deleted or its `finance-account` block was removed. The command lets you delete such folders manually.
@@ -205,7 +207,8 @@ Data is stored in `.obsidian/plugins/finance-manager/accounts/{accountId}/` in s
   "version": 4,
   "name": "Sberbank Card",
   "currency": "₽",
-  "accentColor": "#7c3aed"
+  "accentColor": "#7c3aed",
+  "currencies": ["₽", "$", "€"]
 }
 ```
 
@@ -260,6 +263,7 @@ npm run lint    # ESLint check
 - [x] Attachments (photo receipts)
 - [x] Import CSV/JSON/XML with field mapping
 - [x] Export CSV/JSON/XML
+- [x] HTML export with period filter, themes and attachments
 - [x] Mobile responsive layout
 - [x] Debt system
 - [x] Analytics with charts

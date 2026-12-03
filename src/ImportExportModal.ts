@@ -1,12 +1,13 @@
 import { App, Notice } from 'obsidian';
 import { CSS_CLASS } from './constants';
 import { getLocaleFromApp, t, Translations } from './i18n';
-import { FinanceRecord, RecordType } from './types';
+import { CreditRecord, CurrencyExchange, DebtRecord, DepositRecord, FinanceRecord, RecordType } from './types';
 import { csvToObjects, resolveRecordType, TypeMap, TypeMode } from './domain/csv';
 import { normalizeDateStr, normalizeTimeStr } from './utils';
 import { FinanceBaseModal } from './ui/FinanceBaseModal';
+import { HtmlExportModal } from './modals/HtmlExportModal';
 
-type FileFormat = 'csv' | 'json';
+type FileFormat = 'csv' | 'json' | 'html';
 
 interface OurFieldDef { key: string; labelKey: keyof Translations; }
 
@@ -14,6 +15,10 @@ export interface ImportExportOptions {
   noteName: string;
   currency: string;
   records:  FinanceRecord[];
+  debts?:     DebtRecord[] | undefined;
+  credits?:   CreditRecord[] | undefined;
+  deposits?:  DepositRecord[] | undefined;
+  exchanges?: CurrencyExchange[] | undefined;
   onImport: (records: FinanceRecord[]) => void | Promise<void>;
   mode:     'export' | 'import';
 }
@@ -63,6 +68,7 @@ export class ImportExportModal extends FinanceBaseModal {
     const fmts: { fmt: FileFormat; labelKey: keyof Translations; icon: string }[] = [
       { fmt: 'csv',  labelKey: 'exportFormatCsv',  icon: '📊' },
       { fmt: 'json', labelKey: 'exportFormatJson', icon: '{ }' },
+      { fmt: 'html', labelKey: 'exportFormatHtml', icon: '🌐' },
     ];
 
     const grid = b.createDiv('finance-export-grid');
@@ -76,6 +82,20 @@ export class ImportExportModal extends FinanceBaseModal {
   }
 
   private doExport(fmt: FileFormat): void {
+    if (fmt === 'html') {
+      this.close();
+      new HtmlExportModal(this.app, {
+        noteName: this.o.noteName,
+        currency: this.o.currency,
+        records: this.o.records,
+        debts: this.o.debts,
+        credits: this.o.credits,
+        deposits: this.o.deposits,
+        exchanges: this.o.exchanges,
+      }).open();
+      return;
+    }
+
     const recs = this.o.records;
     let content = '';
     let mime    = 'text/plain';

@@ -4,6 +4,7 @@ import { getTodayStr } from '../utils';
 import { recalcFutureAccruals } from '../domain/schedule';
 import { round2 } from '../domain/money';
 import { calculateDebtPrincipalAmount } from '../domain/debtCalculations';
+import { ensureAccountCurrency } from '../domain/accountCurrencies';
 import { parseCredits, parseDebts, parseDeposits, parseRecords, parseStringList, parseExchanges } from '../domain/validate';
 import { VaultAdapter } from './VaultAdapter';
 import { AccountFiles } from './AccountFiles';
@@ -16,6 +17,7 @@ export interface AccountMetaFile {
   name: string;
   currency: string;
   accentColor?: string;
+  currencies?: string[];
   /** Where the note was last seen. A display/diagnostics hint only — never identity. */
   sourcePath?: string;
 }
@@ -88,6 +90,7 @@ export class FinanceStorage {
       if (typeof raw.name === 'string') meta.name = raw.name;
       if (typeof raw.currency === 'string' && raw.currency) meta.currency = raw.currency;
       if (typeof raw.accentColor === 'string') meta.accentColor = raw.accentColor;
+      if (Array.isArray(raw.currencies)) meta.currencies = parseStringList(raw.currencies);
       if (typeof raw.sourcePath === 'string') meta.sourcePath = raw.sourcePath;
     }
     return meta;
@@ -146,6 +149,7 @@ export class FinanceStorage {
       name: meta.name,
       currency: meta.currency,
       accentColor: meta.accentColor,
+      currencies: meta.currencies,
       records: recs.records,
       categories: recs.categories,
       tags: recs.tags,
@@ -177,6 +181,11 @@ export class FinanceStorage {
     if (meta.name !== undefined) d.name = meta.name;
     if (meta.currency !== undefined) d.currency = meta.currency;
     if (meta.accentColor !== undefined) d.accentColor = meta.accentColor;
+    if (meta.currencies !== undefined) {
+      // An empty (or incomplete) list would make the active unit disappear from
+      // the currency picker, so the account currency is always kept.
+      d.currencies = ensureAccountCurrency(meta.currencies, meta.currency ?? d.currency);
+    }
     this.meta.markDirty(accountId);
   }
 

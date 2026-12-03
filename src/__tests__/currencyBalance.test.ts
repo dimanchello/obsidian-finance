@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { getCurrencyBalance, getCurrencyBalances, getCurrencyHistory } from '../domain/currencyBalance';
-import { CurrencyExchange, CurrencyOperationType } from '../types';
+import { getCurrencyBalance, getCurrencyBalances, getCurrencyHistory, countCurrencyUsage } from '../domain/currencyBalance';
+import {
+  AccountData,
+  CreditStatus,
+  CreditType,
+  CurrencyExchange,
+  CurrencyOperationType,
+  DebtDirection,
+  DepositAccrualType,
+  DepositStatus,
+  DepositType,
+  RecordType,
+} from '../types';
 
 function createMockExchange(overrides: Partial<CurrencyExchange> = {}): CurrencyExchange {
   return {
@@ -125,5 +136,141 @@ describe('getCurrencyHistory', () => {
     expect(usdHistory[1].runningBalance).toBe(150);
     expect(usdHistory[2].runningBalance).toBe(120);
     expect(usdHistory[3].runningBalance).toBe(100);
+  });
+});
+
+function createMockAccountData(overrides: Partial<AccountData> = {}): AccountData {
+  return {
+    version: 1,
+    name: 'Main',
+    currency: 'RUB',
+    records: [],
+    debts: [],
+    credits: [],
+    deposits: [],
+    exchanges: [],
+    categories: [],
+    tags: [],
+    payers: [],
+    ...overrides,
+  };
+}
+
+describe('countCurrencyUsage', () => {
+  it('returns 0 when no exchanges or records reference the currency', () => {
+    const data = createMockAccountData();
+    expect(countCurrencyUsage(data, 'USD')).toBe(0);
+  });
+
+  it('counts exchanges matching targetCurrency for secondary currency', () => {
+    const data = createMockAccountData({
+      exchanges: [
+        createMockExchange({ id: '1', targetCurrency: 'USD' }),
+        createMockExchange({ id: '2', targetCurrency: 'USD' }),
+        createMockExchange({ id: '3', targetCurrency: 'EUR' }),
+      ],
+    });
+    expect(countCurrencyUsage(data, 'USD')).toBe(2);
+  });
+
+  it('counts primary-currency records, debts, credits, and deposits when currency matches account currency', () => {
+    const data = createMockAccountData({
+      currency: 'RUB',
+      records: [
+        {
+          id: 'r1',
+          createdAt: 1000,
+          date: '2026-01-01',
+          time: '12:00',
+          type: RecordType.EXPENSE,
+          amount: 500,
+          category: 'Food',
+          tag: '',
+          payer: '',
+          note: '',
+          attachmentPath: '',
+        },
+      ],
+      debts: [
+        {
+          id: 'd1',
+          person: 'Alex',
+          amount: 1000,
+          originalAmount: 1000,
+          interestRate: 0,
+          direction: DebtDirection.BORROWED,
+          date: '2026-01-01',
+          time: '12:00',
+          dueDate: '',
+          createdAt: 1000,
+          note: '',
+          movements: [],
+        },
+      ],
+      credits: [
+        {
+          id: 'c1',
+          name: 'Loan',
+          type: CreditType.CONSUMER,
+          bankName: 'Bank',
+          originalAmount: 10000,
+          currentAmount: 10000,
+          interestRate: 10,
+          monthlyPayment: 1000,
+          termMonths: 12,
+          startDate: '2026-01-01',
+          createdAt: 1000,
+          note: '',
+          status: CreditStatus.ACTIVE,
+          earlyRepaymentOption: null,
+          payments: [],
+        },
+      ],
+      deposits: [
+        {
+          id: 'dep1',
+          name: 'Deposit',
+          type: DepositType.TERM,
+          bankName: 'Bank',
+          amount: 50000,
+          interestRate: 8,
+          startDate: '2026-01-01',
+          termMonths: 12,
+          accrualType: DepositAccrualType.TO_ACCOUNT,
+          createdAt: 1000,
+          note: '',
+          status: DepositStatus.ACTIVE,
+          accruals: [],
+          topUps: [],
+          withdrawals: [],
+        },
+      ],
+      exchanges: [
+        createMockExchange({ id: 'ex1', targetCurrency: 'USD' }),
+      ],
+    });
+    expect(countCurrencyUsage(data, 'RUB')).toBe(4);
+  });
+
+  it('does not count primary-currency records for a secondary currency', () => {
+    const data = createMockAccountData({
+      currency: 'RUB',
+      records: [
+        {
+          id: 'r1',
+          createdAt: 1000,
+          date: '2026-01-01',
+          time: '12:00',
+          type: RecordType.INCOME,
+          amount: 1000,
+          category: 'Salary',
+          tag: '',
+          payer: '',
+          note: '',
+          attachmentPath: '',
+        },
+      ],
+    });
+    expect(countCurrencyUsage(data, 'EUR')).toBe(0);
   });
 });

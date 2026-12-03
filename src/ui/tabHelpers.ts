@@ -225,7 +225,7 @@ export function formatDebtMovementDisplay(
   let typeLabel: string;
   if (mov.type === DebtMovementType.BORROW) {
     typeLabel = isInitial
-      ? (isLent ? tr.lentGiven : tr.borrowedTaken)
+      ? (isLent ? `💸 ${tr.lentGiven}` : `💳 ${tr.borrowedTaken}`)
       : (isLent ? tr.gaveMore : tr.tookMore);
   } else if (mov.type === DebtMovementType.INTEREST) {
     typeLabel = `📈 ${tr.debtInterestCategory}`;

@@ -257,7 +257,6 @@ export class OverviewRecordsModal extends FinanceBaseModal {
       tags: this.ctx.data.tags,
       payers: this.ctx.data.payers,
       currency: this.ctx.currency,
-      settings: this.ctx.settings,
       pluginId: this.ctx.pluginId,
       onSave: async updated => {
         await this.ctx.storage.updateRecord(this.ctx.accountId, updated);
