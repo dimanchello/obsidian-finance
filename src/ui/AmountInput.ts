@@ -334,7 +334,10 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
   input.addEventListener('input', e => {
     const raw = input.value;
     const caret = input.selectionStart ?? raw.length;
-    const inputType = typeof InputEvent !== 'undefined' && e instanceof InputEvent ? e.inputType : '';
+    const uiEvent = e as UIEvent;
+    const inputType = typeof InputEvent !== 'undefined' && typeof uiEvent.instanceOf === 'function' && uiEvent.instanceOf(InputEvent)
+      ? uiEvent.inputType
+      : '';
     const resolved = resolveAfterAmountInput(raw, caret, inputType, lastText, lastCaret);
     commit(resolved.text, resolved.caret, resolved.shouldUpdateDom, parseAmount(resolved.text));
   });
