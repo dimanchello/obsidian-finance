@@ -147,7 +147,7 @@ export class HtmlExportModal extends FinanceBaseModal {
     const periodRow = periodGroup.createDiv('finance-html-export-period-row');
 
     const fromWrap = periodRow.createDiv('finance-html-export-period-col');
-    fromWrap.createEl('span', { text: this.tr.htmlExportDateFrom, cls: 'finance-html-export-sublabel' });
+    fromWrap.createSpan({ text: this.tr.htmlExportDateFrom, cls: 'finance-html-export-sublabel' });
     const fromInput = fromWrap.createEl('input', { type: 'datetime-local', cls: CSS_CLASS.FINANCE_INPUT });
     fromInput.value = this.dateFrom;
     fromInput.addEventListener('change', () => {
@@ -156,7 +156,7 @@ export class HtmlExportModal extends FinanceBaseModal {
     });
 
     const toWrap = periodRow.createDiv('finance-html-export-period-col');
-    toWrap.createEl('span', { text: this.tr.htmlExportDateTo, cls: 'finance-html-export-sublabel' });
+    toWrap.createSpan({ text: this.tr.htmlExportDateTo, cls: 'finance-html-export-sublabel' });
     const toInput = toWrap.createEl('input', { type: 'datetime-local', cls: CSS_CLASS.FINANCE_INPUT });
     toInput.value = this.dateTo;
     toInput.addEventListener('change', () => {
