@@ -12,7 +12,7 @@ function fixture(initial: [string, string][] = []) {
   const disk = new Map(initial);
   const adapter = {
     exists: async (path: string) => disk.has(path),
-    read: async (path: string) => disk.get(path)!,
+    read: vi.fn(async (path: string) => disk.get(path)!),
     write: vi.fn(async (path: string, content: string) => { disk.set(path, content); }),
     remove: vi.fn(async (path: string) => { disk.delete(path); }),
     rename: vi.fn(async (from: string, to: string) => {
@@ -70,6 +70,51 @@ describe('VaultAdapter.atomicWrite', () => {
     expect(disk.get(BACKUP)).toBe(ORIGINAL);
     expect(disk.get(TEMP)).toBe(UPDATED);
     expect(await open().readJson(PATH)).toEqual(JSON.parse(ORIGINAL));
+  });
+
+  it('keeps the readable backup when the primary is corrupt and promotion fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { disk, adapter, open } = fixture([[PATH, '{'], [BACKUP, ORIGINAL]]);
+    expect(await open().readJson(PATH)).toEqual(JSON.parse(ORIGINAL));
+
+    const rename = adapter.rename.getMockImplementation()!;
+    let failPromotion = true;
+    adapter.rename.mockImplementation((from, to) => {
+      if (failPromotion && from === TEMP && to === PATH) {
+        failPromotion = false;
+        return Promise.reject(new Error('cannot promote'));
+      }
+      return rename(from, to);
+    });
+    await expect(open().atomicWrite(PATH, UPDATED)).rejects.toThrow('cannot promote');
+    expect(disk.get(BACKUP)).toBe(ORIGINAL);
+    expect(await open().readJson(PATH)).toEqual(JSON.parse(ORIGINAL));
+
+    await open().atomicWrite(PATH, UPDATED);
+    expect(disk).toEqual(new Map([[PATH, UPDATED]]));
+  });
+
+  it('keeps the readable backup if staging fails with a corrupt primary', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { disk, adapter, open } = fixture([[PATH, '{'], [BACKUP, ORIGINAL]]);
+    adapter.write.mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(open().atomicWrite(PATH, UPDATED)).rejects.toThrow('disk full');
+    expect(disk).toEqual(new Map([[PATH, '{'], [BACKUP, ORIGINAL]]));
+    expect(await open().readJson(PATH)).toEqual(JSON.parse(ORIGINAL));
+  });
+
+  it('does not rotate snapshots if the primary cannot be read', async () => {
+    const { disk, adapter, open } = fixture([[PATH, UPDATED], [BACKUP, ORIGINAL]]);
+    const read = adapter.read.getMockImplementation()!;
+    adapter.read.mockImplementation((path) =>
+      path === PATH ? Promise.reject(new Error('read unavailable')) : read(path));
+
+    await expect(open().atomicWrite(PATH, '{"records":[1,2,3]}')).rejects.toThrow('read unavailable');
+    expect(disk.get(PATH)).toBe(UPDATED);
+    expect(disk.get(BACKUP)).toBe(ORIGINAL);
+    expect(adapter.remove).not.toHaveBeenCalled();
+    expect(adapter.rename).not.toHaveBeenCalled();
   });
 
   it('preserves a lone valid legacy temp file if the next write fails', async () => {
