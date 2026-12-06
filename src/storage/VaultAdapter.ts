@@ -50,7 +50,13 @@ export class VaultAdapter {
 
     await a.write(tmp, content);
     const hadOriginal = await this.exists(path);
-    if (hadOriginal) {
+    // Never replace a valid recovery copy with malformed JSON. If a
+    // read fails, abort rather than assuming either snapshot is corrupt.
+    const preserveBackup = hadOriginal && await this.exists(backup) &&
+      await this.hasValidJson(backup) && !(await this.hasValidJson(path));
+    if (preserveBackup) {
+      await a.remove(path);
+    } else if (hadOriginal) {
       await this.remove(backup);
       await a.rename(path, backup);
     }
@@ -58,7 +64,7 @@ export class VaultAdapter {
     try {
       await a.rename(tmp, path);
     } catch (error) {
-      if (hadOriginal) {
+      if (hadOriginal && !preserveBackup) {
         try {
           if (!(await this.exists(path))) await a.rename(backup, path);
         } catch (restoreError) {
@@ -75,6 +81,16 @@ export class VaultAdapter {
       } catch (error) {
         console.error(`[FT-storage] ${path} backup cleanup failed:`, error);
       }
+    }
+  }
+
+  private async hasValidJson(path: string): Promise<boolean> {
+    const content = await this.read(path);
+    try {
+      JSON.parse(content);
+      return true;
+    } catch {
+      return false;
     }
   }
 
