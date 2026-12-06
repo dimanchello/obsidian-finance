@@ -9,7 +9,7 @@ export const FLUSH_DEBOUNCE_MS = 500;
  */
 export class FileStore<T> {
   private cache = new Map<string, T>();
-  private dirty = new Set<string>();
+  private dirty = new Map<string, symbol>();
   private readonly kind: AccountFileKind;
   private readonly parse: (raw: unknown) => T;
   private readonly onDirty: () => void;
@@ -34,7 +34,7 @@ export class FileStore<T> {
   }
 
   markDirty(accountId: string): void {
-    this.dirty.add(accountId);
+    this.dirty.set(accountId, Symbol());
     this.onDirty();
   }
 
@@ -44,7 +44,7 @@ export class FileStore<T> {
   }
 
   dirtyIds(): string[] {
-    return [...this.dirty];
+    return [...this.dirty.keys()];
   }
 
   /**
@@ -71,19 +71,23 @@ export class FileStore<T> {
   }
 
   async flush(vault: VaultAdapter, files: AccountFiles): Promise<void> {
-    for (const accountId of this.dirty) {
+    for (const [accountId, revision] of [...this.dirty]) {
+      if (this.dirty.get(accountId) !== revision) continue;
       const value = this.cache.get(accountId);
       if (value === undefined) continue;
+      const snapshot = JSON.stringify(value);
       await vault.mkdir(files.folder(accountId));
-      await vault.atomicWrite(files.file(accountId, this.kind), JSON.stringify(value));
+      if (!this.dirty.has(accountId)) continue;
+      await vault.atomicWrite(files.file(accountId, this.kind), snapshot);
+      if (this.dirty.get(accountId) === revision) this.dirty.delete(accountId);
     }
-    this.dirty.clear();
   }
 }
 
 /** Owns the shared debounce timer across all stores. */
 export class FlushScheduler {
   private timer: number | null = null;
+  private pending: Promise<void> = Promise.resolve();
   private readonly run: () => Promise<void>;
 
   constructor(run: () => Promise<void>) {
@@ -92,11 +96,23 @@ export class FlushScheduler {
 
   schedule(): void {
     if (this.timer !== null) window.clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => { void this.run(); }, FLUSH_DEBOUNCE_MS);
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      void this.enqueue().catch((error: unknown) => {
+        console.error('[FT-storage] flush failed:', error);
+      });
+    }, FLUSH_DEBOUNCE_MS);
+  }
+
+  private enqueue(): Promise<void> {
+    const flush = this.pending.then(this.run);
+    // A rejected write must not block future flushes.
+    this.pending = flush.catch(() => undefined);
+    return flush;
   }
 
   async flushNow(): Promise<void> {
     if (this.timer !== null) { window.clearTimeout(this.timer); this.timer = null; }
-    await this.run();
+    await this.enqueue();
   }
 }
