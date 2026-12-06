@@ -1,73 +1,99 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { App } from 'obsidian';
 import { VaultAdapter } from '../storage/VaultAdapter';
 
-describe('VaultAdapter.atomicWrite', () => {
-  let calls: string[];
-  let adapter: {
-    write: ReturnType<typeof vi.fn>;
-    rename: ReturnType<typeof vi.fn>;
-    remove: ReturnType<typeof vi.fn>;
-    exists: ReturnType<typeof vi.fn>;
-    read: ReturnType<typeof vi.fn>;
+const PATH = 'accounts/x/records.json';
+const TEMP = PATH + '.tmp';
+const BACKUP = PATH + '.bak';
+const ORIGINAL = '{"records":[1]}';
+const UPDATED = '{"records":[1,2]}';
+
+function fixture(initial: [string, string][] = []) {
+  const disk = new Map(initial);
+  const adapter = {
+    exists: async (path: string) => disk.has(path),
+    read: async (path: string) => disk.get(path)!,
+    write: vi.fn(async (path: string, content: string) => { disk.set(path, content); }),
+    remove: vi.fn(async (path: string) => { disk.delete(path); }),
+    rename: vi.fn(async (from: string, to: string) => {
+      if (!disk.has(from) || disk.has(to)) throw new Error('rename refused');
+      disk.set(to, disk.get(from)!);
+      disk.delete(from);
+    }),
   };
-  let vault: VaultAdapter;
+  const open = () => new VaultAdapter({ vault: { adapter } } as unknown as App);
+  return { disk, adapter, open };
+}
 
-  beforeEach(() => {
-    calls = [];
-    adapter = {
-      write: vi.fn().mockImplementation(async (p: string) => { calls.push(`write:${p}`); }),
-      rename: vi.fn().mockImplementation(async (from: string, to: string) => { calls.push(`rename:${from}→${to}`); }),
-      remove: vi.fn().mockImplementation(async (p: string) => { calls.push(`remove:${p}`); }),
-      exists: vi.fn().mockResolvedValue(true),
-      read: vi.fn(),
-    };
-    vault = new VaultAdapter({ vault: { adapter } } as never);
-  });
+afterEach(() => vi.restoreAllMocks());
 
-  it('пишет во временный файл и переименовывает — прерывание не оставит битый JSON', async () => {
-    await vault.atomicWrite('accounts/x/records.json', '{"a":1}');
-
-    // Мок normalizePath заменяет "/" на "_", поэтому tmp-путь выглядит так
-    expect(calls).toEqual([
-      'write:accounts_x_records.json.tmp',
-      'remove:accounts/x/records.json',
-      'rename:accounts_x_records.json.tmp→accounts/x/records.json',
-    ]);
-    expect(adapter.write).toHaveBeenCalledWith('accounts_x_records.json.tmp', '{"a":1}');
-  });
-
-  it('первая запись: remove падает, rename всё равно выполняется', async () => {
-    adapter.remove.mockRejectedValue(new Error('нет файла'));
-
-    await vault.atomicWrite('accounts/x/meta.json', '{}');
-
-    expect(adapter.rename).toHaveBeenCalledWith('accounts_x_meta.json.tmp', 'accounts/x/meta.json');
-  });
-
-  it('ошибка записи tmp не трогает целевой файл', async () => {
-    adapter.write.mockRejectedValue(new Error('диск полон'));
-
-    await expect(vault.atomicWrite('accounts/x/meta.json', '{}')).rejects.toThrow();
+describe('VaultAdapter.atomicWrite', () => {
+  it('creates a new file without removing anything', async () => {
+    const { disk, adapter, open } = fixture();
+    await open().atomicWrite(PATH, UPDATED);
+    expect(disk).toEqual(new Map([[PATH, UPDATED]]));
     expect(adapter.remove).not.toHaveBeenCalled();
+  });
+
+  it('replaces the old snapshot with the new one', async () => {
+    const { disk, open } = fixture([[PATH, ORIGINAL]]);
+    await open().atomicWrite(PATH, UPDATED);
+    expect(disk).toEqual(new Map([[PATH, UPDATED]]));
+  });
+
+  it('preserves the original if staging fails', async () => {
+    const { disk, adapter, open } = fixture([[PATH, ORIGINAL]]);
+    adapter.write.mockRejectedValueOnce(new Error('disk full'));
+    await expect(open().atomicWrite(PATH, UPDATED)).rejects.toThrow('disk full');
+    expect(disk.get(PATH)).toBe(ORIGINAL);
     expect(adapter.rename).not.toHaveBeenCalled();
+  });
+
+  it('restores the original when promotion fails', async () => {
+    const { disk, adapter, open } = fixture([[PATH, ORIGINAL]]);
+    const rename = adapter.rename.getMockImplementation()!;
+    adapter.rename.mockImplementation((from, to) =>
+      from === TEMP ? Promise.reject(new Error('cannot promote')) : rename(from, to));
+    await expect(open().atomicWrite(PATH, UPDATED)).rejects.toThrow('cannot promote');
+    expect(disk.get(PATH)).toBe(ORIGINAL);
+    expect(disk.get(TEMP)).toBe(UPDATED);
+  });
+
+  it('can read the backup after promotion and rollback both fail', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { disk, adapter, open } = fixture([[PATH, ORIGINAL]]);
+    const rename = adapter.rename.getMockImplementation()!;
+    adapter.rename.mockImplementation((from, to) =>
+      to === PATH ? Promise.reject(new Error('cannot restore destination')) : rename(from, to));
+    await expect(open().atomicWrite(PATH, UPDATED)).rejects.toThrow('cannot restore destination');
+    expect(disk.has(PATH)).toBe(false);
+    expect(disk.get(BACKUP)).toBe(ORIGINAL);
+    expect(disk.get(TEMP)).toBe(UPDATED);
+    expect(await open().readJson(PATH)).toEqual(JSON.parse(ORIGINAL));
+  });
+
+  it('preserves a lone valid legacy temp file if the next write fails', async () => {
+    const { adapter, open } = fixture([[TEMP, ORIGINAL]]);
+    adapter.write.mockRejectedValueOnce(new Error('disk full'));
+    await expect(open().atomicWrite(PATH, UPDATED)).rejects.toThrow('disk full');
+    expect(await open().readJson(PATH)).toEqual(JSON.parse(ORIGINAL));
   });
 });
 
 describe('VaultAdapter.readJson', () => {
-  it('битый JSON даёт null, а не исключение', async () => {
-    const adapter = {
-      exists: vi.fn().mockResolvedValue(true),
-      read: vi.fn().mockResolvedValue('{ не json'),
-    };
-    const vault = new VaultAdapter({ vault: { adapter } } as never);
-    expect(await vault.readJson('x.json')).toBeNull();
+  it('reads the valid legacy temp file when the primary file is missing', async () => {
+    const { open } = fixture([[TEMP, UPDATED]]);
+    expect(await open().readJson(PATH)).toEqual(JSON.parse(UPDATED));
   });
 
-  it('отсутствующий файл даёт null без чтения', async () => {
-    const read = vi.fn();
-    const adapter = { exists: vi.fn().mockResolvedValue(false), read };
-    const vault = new VaultAdapter({ vault: { adapter } } as never);
-    expect(await vault.readJson('x.json')).toBeNull();
-    expect(read).not.toHaveBeenCalled();
+  it('ignores an incomplete temporary file', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { open } = fixture([[TEMP, '{']]);
+    expect(await open().readJson(PATH)).toBeNull();
+  });
+
+  it('returns null when there is no snapshot', async () => {
+    const { open } = fixture();
+    expect(await open().readJson(PATH)).toBeNull();
   });
 });

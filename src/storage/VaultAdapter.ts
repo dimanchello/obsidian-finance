@@ -1,4 +1,7 @@
-import { App, normalizePath } from 'obsidian';
+import { App } from 'obsidian';
+
+const TEMP_SUFFIX = '.tmp';
+const BACKUP_SUFFIX = '.bak';
 
 /** The only place that knows about app.vault. */
 export class VaultAdapter {
@@ -33,27 +36,63 @@ export class VaultAdapter {
     return (await this.app.vault.adapter.list(path)).folders;
   }
 
-  /**
-   * Write via a temp file + rename so an interrupted write cannot leave a truncated
-   * JSON behind — there are no backups and no migrations left to repair one.
-   */
+  /** Keep the previous snapshot until the staged file has been promoted. */
   async atomicWrite(path: string, content: string): Promise<void> {
     const a = this.app.vault.adapter;
-    const tmp = normalizePath(`${path}.tmp`);
+    const tmp = path + TEMP_SUFFIX;
+    const backup = path + BACKUP_SUFFIX;
+
+    // An interrupted or legacy write may have left the only copy here.
+    if (!(await this.exists(path))) {
+      if (await this.exists(backup)) await a.rename(backup, path);
+      else if ((await this.readSnapshot(tmp)).found) await a.rename(tmp, path);
+    }
+
     await a.write(tmp, content);
+    const hadOriginal = await this.exists(path);
+    if (hadOriginal) {
+      await this.remove(backup);
+      await a.rename(path, backup);
+    }
+
     try {
-      await a.remove(path);
-    } catch { /* first write: nothing to remove */ }
-    await a.rename(tmp, path);
+      await a.rename(tmp, path);
+    } catch (error) {
+      if (hadOriginal) {
+        try {
+          if (!(await this.exists(path))) await a.rename(backup, path);
+        } catch (restoreError) {
+          // Retain both sidecars; a fresh load can still read the backup.
+          console.error(`[FT-storage] ${path} rollback failed:`, restoreError);
+        }
+      }
+      throw error;
+    }
+
+    if (hadOriginal) {
+      try {
+        await this.remove(backup);
+      } catch (error) {
+        console.error(`[FT-storage] ${path} backup cleanup failed:`, error);
+      }
+    }
+  }
+
+  private async readSnapshot(path: string): Promise<{ found: true; value: unknown } | { found: false }> {
+    if (!(await this.exists(path))) return { found: false };
+    try {
+      return { found: true, value: JSON.parse(await this.read(path)) as unknown };
+    } catch (error) {
+      console.error(`[FT-storage] ${path} read error:`, error);
+      return { found: false };
+    }
   }
 
   async readJson(path: string): Promise<unknown> {
-    if (!(await this.exists(path))) return null;
-    try {
-      return JSON.parse(await this.read(path));
-    } catch (e) {
-      console.error(`[FT-storage] ${path} parse error:`, e);
-      return null;
+    for (const candidate of [path, path + BACKUP_SUFFIX, path + TEMP_SUFFIX]) {
+      const snapshot = await this.readSnapshot(candidate);
+      if (snapshot.found) return snapshot.value;
     }
+    return null;
   }
 }
