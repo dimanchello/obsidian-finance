@@ -190,6 +190,8 @@ Per-account settings are available via **⚙️ Settings** in the records toolba
 
 ## Data Structure
 
+> **Obsidian Sync:** [Obsidian Sync does not track arbitrary files in plugin folders](https://obsidian.md/changelog/2024-06-07-desktop-v1.6.2/#obsidian-sync). Finance Manager stores account data in separate JSON files, so your transactions are not synced even if the plugin and its settings are. Keep a separate backup of the entire accounts folder shown below.
+
 Data is stored in `.obsidian/plugins/finance-manager/accounts/{accountId}/` in separate JSON files:
 
 ```

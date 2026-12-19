@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { BITCOIN_CURRENCY, STRING_SEPARATOR } from '../constants';
+import { roundCurrencyAmount } from '../domain/currencyPrecision';
+import { fmtCurrencyAmount } from '../utils';
 import { getCurrencyBalance, getCurrencyBalances, getCurrencyHistory, countCurrencyUsage } from '../domain/currencyBalance';
 import {
   AccountData,
@@ -272,5 +275,39 @@ describe('countCurrencyUsage', () => {
       ],
     });
     expect(countCurrencyUsage(data, 'EUR')).toBe(0);
+  });
+});
+
+describe('Bitcoin target amounts', () => {
+  const currency = BITCOIN_CURRENCY.WRAPPED;
+  const amount = 0.00275001;
+  const spent = 0.00000001;
+  const remainder = 0.00275;
+  const buy = createMockExchange({ targetCurrency: currency, targetAmount: amount });
+  const spend = createMockExchange({ targetCurrency: currency, targetAmount: spent, type: CurrencyOperationType.SPEND });
+  const exchanges = [buy, spend];
+
+  it('preserves a calculated target amount', () => {
+    expect(roundCurrencyAmount(125 / (125 / amount), currency)).toBe(amount);
+  });
+
+  it('leaves USD target precision at two decimals', () => {
+    expect(roundCurrencyAmount(1.23456789, 'USD')).toBe(1.23);
+  });
+
+  it('subtracts a single satoshi from the available balance', () => {
+    expect(getCurrencyBalance(exchanges, currency)).toBe(remainder);
+  });
+
+  it('preserves the small purchase, spend, and net balance in the summary', () => {
+    expect(getCurrencyBalances(exchanges).get(currency)).toMatchObject({ balance: remainder, totalBought: amount, totalSpent: spent });
+  });
+
+  it('preserves eight decimal places across a running history', () => {
+    expect(getCurrencyHistory(exchanges, currency).map(e => e.runningBalance)).toEqual([amount, remainder]);
+  });
+
+  it('displays a nonzero amount that is smaller than one cent', () => {
+    expect(fmtCurrencyAmount(spent, currency)).toBe(`0,00000001${STRING_SEPARATOR.NBSP}${currency}`);
   });
 });

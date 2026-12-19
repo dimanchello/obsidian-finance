@@ -1,3 +1,4 @@
+import { currencyAmountDecimals, roundCurrencyAmount } from '../domain/currencyPrecision';
 import { App, Platform } from 'obsidian';
 import { CurrencyExchange, CurrencyOperationType } from '../types';
 import { getCurrencyBalance } from '../domain/currencyBalance';
@@ -89,7 +90,7 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
       const balance = getCurrencyBalance(this.options.exchanges, this.entity.targetCurrency);
       const balanceDiv = form.createDiv('finance-currency-balance-hint finance-full-width');
       balanceDiv.setText(tr.availableBalance
-        .replace('{amount}', balance.toFixed(2))
+        .replace('{amount}', balance.toFixed(currencyAmountDecimals(this.entity.targetCurrency)))
         .replace('{currency}', this.entity.targetCurrency || '?'));
     }
 
@@ -99,6 +100,7 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
     tgtAmtG.createEl('label', { text: this.targetAmountLabel(), cls: CSS_CLASS.FINANCE_FIELD_LABEL });
     this.targetAmountHandle = createAmountInput(tgtAmtG, {
       value: this.entity.targetAmount,
+      decimals: currencyAmountDecimals(this.entity.targetCurrency),
       onChange: v => {
         this.entity.targetAmount = v;
         this.markFieldEdited('targetAmount');
@@ -138,8 +140,10 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
     buildComboboxField(rowDateTimeCurrency, tr.currency, this.entity.targetCurrency,
       () => this.options.currencies, v => {
         this.entity.targetCurrency = v;
+        this.entity.targetAmount = roundCurrencyAmount(this.entity.targetAmount, v);
         this.autofillFromHistoryByCurrency();
         this.rebuildForm();
+        this.recalculateFields();
       });
 
     if (this.type === CurrencyOperationType.BUY || this.type === CurrencyOperationType.SELL) {
@@ -292,7 +296,7 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
 
     if (field === 'targetAmount') {
       if (e.amountInAccountCurrency > 0 && e.exchangeRate > 0) {
-        e.targetAmount = roundTo(e.amountInAccountCurrency / e.exchangeRate, CURRENCY_ROUNDING_PRECISION);
+        e.targetAmount = roundCurrencyAmount(e.amountInAccountCurrency / e.exchangeRate, e.targetCurrency);
       }
       this.targetAmountHandle?.set(e.targetAmount);
       return;
@@ -338,7 +342,8 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
     const tr = this.tr;
     const e = this.entity;
 
-    if (e.targetAmount <= 0 || isNaN(e.targetAmount)) return tr.invalidAmount;
+    const targetAmount = roundCurrencyAmount(e.targetAmount, e.targetCurrency);
+    if (!Number.isFinite(targetAmount) || targetAmount <= 0) return tr.invalidAmount;
 
     if (this.type === CurrencyOperationType.BUY || this.type === CurrencyOperationType.SELL) {
       if (e.amountInAccountCurrency <= 0 || isNaN(e.amountInAccountCurrency)) return tr.invalidAmount;
@@ -355,9 +360,9 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
         effectiveBalance += initial.targetAmount ?? 0;
       }
 
-      if (effectiveBalance < e.targetAmount) {
+      if (roundCurrencyAmount(effectiveBalance, e.targetCurrency) < targetAmount) {
         return `${tr.insufficientBalance}. ${tr.availableBalance
-          .replace('{amount}', effectiveBalance.toFixed(2))
+          .replace('{amount}', effectiveBalance.toFixed(currencyAmountDecimals(e.targetCurrency)))
           .replace('{currency}', e.targetCurrency)}`;
       }
     }
@@ -382,7 +387,7 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
         ? 0
         : roundTo(e.amountInAccountCurrency, CURRENCY_ROUNDING_PRECISION),
       targetCurrency: e.targetCurrency,
-      targetAmount: roundTo(e.targetAmount, CURRENCY_ROUNDING_PRECISION),
+      targetAmount: roundCurrencyAmount(e.targetAmount, e.targetCurrency),
       exchangeRate: roundTo(e.exchangeRate, EXCHANGE_RATE_PRECISION),
       provider: e.provider,
       ...(e.category ? { category: e.category } : {}),

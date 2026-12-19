@@ -1,4 +1,4 @@
-import { fmtDate } from "../utils";
+import { fmtCurrencyAmount, fmtDate } from "../utils";
 import { CSS_CLASS } from '../constants';
 import { Notice } from 'obsidian';
 import { ViewContext } from '../context';
@@ -9,8 +9,8 @@ import {
 import { CurrencyExchangeModal } from '../modals/CurrencyExchangeModal';
 import { ConfirmModal } from '../ConfirmModal';
 import { getCurrencyBalances } from '../domain/currencyBalance';
+import { currencyAmountDecimals } from '../domain/currencyPrecision';
 import { DataTable, FilterControl } from '../ui/DataTable';
-import { fmt } from '../utils';
 import { AccountCommands } from '../domain/AccountCommands';
 import { renderSummaryCard } from '../ui/statCards';
 import { renderCompactTransactionCard } from '../ui/tabHelpers';
@@ -56,7 +56,7 @@ export class CurrencyTab {
         { key: 'targetAmount', label: this.tr.targetAmount, cell: e => {
           const isIncome = e.type === CurrencyOperationType.BUY || e.type === CurrencyOperationType.ADD;
           const sign = isIncome ? '+' : '−';
-          return { text: `${sign}${fmt(e.targetAmount, e.targetCurrency)}`, cls: isIncome ? 'finance-amount-income' : 'finance-amount-expense' };
+          return { text: `${sign}${fmtCurrencyAmount(e.targetAmount, e.targetCurrency)}`, cls: isIncome ? 'finance-amount-income' : 'finance-amount-expense' };
         }},
         { key: 'rate', label: this.tr.rate, cell: e => ({ text: e.type === CurrencyOperationType.ADD ? '—' : String(e.exchangeRate) }) },
         { key: 'provider', label: this.tr.provider, cell: e => ({ text: e.provider ?? '—' }) },
@@ -152,8 +152,8 @@ export class CurrencyTab {
         if (selCur) {
           const fiCur = currentFiltered.filter(r => r.type === CurrencyOperationType.BUY || r.type === CurrencyOperationType.ADD).reduce((s, r) => s + r.targetAmount, 0);
           const feCur = currentFiltered.filter(r => r.type === CurrencyOperationType.SELL || r.type === CurrencyOperationType.SPEND).reduce((s, r) => s + r.targetAmount, 0);
-          fiText = `↑\u00A0${fmt(fiCur, selCur)} (${this.ctx.fmt(fiAcc)})`;
-          feText = `↓\u00A0${fmt(feCur, selCur)} (${this.ctx.fmt(feAcc)})`;
+          fiText = `↑\u00A0${fmtCurrencyAmount(fiCur, selCur)} (${this.ctx.fmt(fiAcc)})`;
+          feText = `↓\u00A0${fmtCurrencyAmount(feCur, selCur)} (${this.ctx.fmt(feAcc)})`;
         }
 
         const sums = host.createDiv('finance-table-sums');
@@ -253,7 +253,7 @@ export class CurrencyTab {
       renderSummaryCard(summary, {
         icon: '💱',
         title: currency,
-        main: fmt(metrics.balance, currency),
+        main: fmtCurrencyAmount(metrics.balance, currency),
         sub: subText,
         mod: 'finance-stat-deposit-active',
       });
@@ -351,7 +351,7 @@ export class CurrencyTab {
     const subtitle = subParts.join(' · ');
 
     const sign = isIncome ? '+' : '−';
-    const amountText = `${sign}${fmt(e.targetAmount, e.targetCurrency)}`;
+    const amountText = `${sign}${fmtCurrencyAmount(e.targetAmount, e.targetCurrency)}`;
     const amountCls = isIncome ? 'finance-amount-income' : 'finance-amount-expense';
 
     renderCompactTransactionCard(block, {
@@ -418,10 +418,11 @@ export class CurrencyTab {
 
   private generateExchangeNote(exchange: CurrencyExchange): string {
     const { tr } = this.ctx;
+    const target = exchange.targetAmount.toFixed(currencyAmountDecimals(exchange.targetCurrency));
     let noteStr = '';
-    if (exchange.type === CurrencyOperationType.BUY) noteStr = `${tr.currencyPurchase} ${exchange.targetAmount.toFixed(2)} ${exchange.targetCurrency} @ ${exchange.exchangeRate.toFixed(2)}`;
-    if (exchange.type === CurrencyOperationType.SELL) noteStr = `${tr.currencySale} ${exchange.targetAmount.toFixed(2)} ${exchange.targetCurrency} @ ${exchange.exchangeRate.toFixed(2)}`;
-    if (exchange.type === CurrencyOperationType.SPEND) noteStr = `${tr.currencySpend} ${exchange.targetAmount.toFixed(2)} ${exchange.targetCurrency} @ ${exchange.exchangeRate.toFixed(2)}`;
+    if (exchange.type === CurrencyOperationType.BUY) noteStr = `${tr.currencyPurchase} ${target} ${exchange.targetCurrency} @ ${exchange.exchangeRate.toFixed(2)}`;
+    if (exchange.type === CurrencyOperationType.SELL) noteStr = `${tr.currencySale} ${target} ${exchange.targetCurrency} @ ${exchange.exchangeRate.toFixed(2)}`;
+    if (exchange.type === CurrencyOperationType.SPEND) noteStr = `${tr.currencySpend} ${target} ${exchange.targetCurrency} @ ${exchange.exchangeRate.toFixed(2)}`;
 
     if (exchange.fee && exchange.type !== CurrencyOperationType.SPEND) {
       noteStr += ` (${tr.feeLabel} ${exchange.fee.toFixed(2)})`;

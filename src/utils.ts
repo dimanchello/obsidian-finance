@@ -1,3 +1,4 @@
+import { currencyAmountDecimals } from './domain/currencyPrecision';
 import { addMonthsClamped } from './domain/dateMath';
 import {
   DEFAULT_NUMBER_LOCALE,
@@ -8,12 +9,12 @@ import {
   STRING_SEPARATOR,
 } from './constants';
 
-export function fmtAmount(raw: string): string {
+export function fmtAmount(raw: string, decimals = DECIMAL_PLACES): string {
   const clean = raw.replace(/[^\d.,]/g, '');
   const dotPos = clean.search(/[.,]/);
   let intPart  = dotPos >= 0 ? clean.slice(0, dotPos)  : clean;
   let decPart  = dotPos >= 0 ? clean.slice(dotPos + 1) : '';
-  decPart = decPart.replace(/[.,]/g, '').slice(0, DECIMAL_PLACES);
+  decPart = decPart.replace(/[.,]/g, '').slice(0, decimals);
   if (decPart.length > 0 && intPart.length === 0) {
     intPart = INPUT_ATTR.PLACEHOLDER_ZERO;
   }
@@ -42,6 +43,14 @@ export function fmtDate(d: string, t = ''): string {
 
 export function fmt(n: number, cur: string): string {
   return n.toLocaleString(DEFAULT_NUMBER_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0' + cur;
+}
+
+/** Formats the target side of a currency exchange, not account-side money. */
+export function fmtCurrencyAmount(n: number, cur: string): string {
+  return n.toLocaleString(DEFAULT_NUMBER_LOCALE, {
+    minimumFractionDigits: DECIMAL_PLACES,
+    maximumFractionDigits: currencyAmountDecimals(cur),
+  }) + STRING_SEPARATOR.NBSP + cur;
 }
 
 /**

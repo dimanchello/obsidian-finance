@@ -1,4 +1,5 @@
-import { AccountData, CurrencyExchange, CURRENCY_ROUNDING_PRECISION, CurrencyOperationType } from '../types';
+import { roundCurrencyAmount } from './currencyPrecision';
+import { AccountData, CurrencyExchange, CurrencyOperationType } from '../types';
 import { isFutureTransaction } from './records';
 
 export function getCurrencyBalance(exchanges: CurrencyExchange[], currency: string, now = new Date()): number {
@@ -10,7 +11,7 @@ export function getCurrencyBalance(exchanges: CurrencyExchange[], currency: stri
       return sum;
     }, 0);
 
-  return Math.round(balance * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION;
+  return roundCurrencyAmount(balance, currency);
 }
 
 export interface CurrencyBalanceMetrics {
@@ -39,7 +40,7 @@ export function getCurrencyBalances(exchanges: CurrencyExchange[], now = new Dat
     const totalAdded = adds.reduce((sum, e) => sum + e.targetAmount, 0);
     const totalSold = sells.reduce((sum, e) => sum + e.targetAmount, 0);
     const totalSpent = spends.reduce((sum, e) => sum + e.targetAmount, 0);
-    const balance = Math.round((totalBought + totalAdded - totalSold - totalSpent) * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION;
+    const balance = roundCurrencyAmount(totalBought + totalAdded - totalSold - totalSpent, currency);
 
     // Weighted average buy rate (only buy operations)
     const totalSpentOnBuys = buys.reduce((sum, e) => sum + e.amountInAccountCurrency, 0);
@@ -50,10 +51,10 @@ export function getCurrencyBalances(exchanges: CurrencyExchange[], now = new Dat
 
     result.set(currency, {
       balance,
-      totalBought: Math.round(totalBought * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION,
-      totalAdded: Math.round(totalAdded * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION,
-      totalSold: Math.round(totalSold * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION,
-      totalSpent: Math.round(totalSpent * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION,
+      totalBought: roundCurrencyAmount(totalBought, currency),
+      totalAdded: roundCurrencyAmount(totalAdded, currency),
+      totalSold: roundCurrencyAmount(totalSold, currency),
+      totalSpent: roundCurrencyAmount(totalSpent, currency),
       averageBuyRate,
       valueInAccountCurrency
     });
@@ -79,7 +80,7 @@ export function getCurrencyHistory(exchanges: CurrencyExchange[], currency: stri
 
     return {
       ...e,
-      runningBalance: Math.round(currentBalance * CURRENCY_ROUNDING_PRECISION) / CURRENCY_ROUNDING_PRECISION,
+      runningBalance: roundCurrencyAmount(currentBalance, currency),
     };
   });
 }
