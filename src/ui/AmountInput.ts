@@ -277,7 +277,7 @@ export function resolveAfterAmountInput(
 export interface AmountInputOptions {
   value?: number | undefined;
   placeholder?: string;
-  decimals?: number;
+  decimals?: number | (() => number);
   onChange: (value: number) => void;
   /** Called after blur re-formats the field (e.g. to update colouring). */
   onBlur?: () => void;
@@ -302,8 +302,8 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
   input.setAttribute('placeholder', opts.placeholder ?? INPUT_ATTR.PLACEHOLDER_ZERO);
   input.setAttribute('autocomplete', INPUT_ATTR.AUTOCOMPLETE_OFF);
 
-  const decimals = opts.decimals ?? DECIMAL_PLACES;
-  const initial = formatAmountValue(opts.value ?? 0, decimals);
+  const decimals = () => typeof opts.decimals === 'function' ? opts.decimals() : (opts.decimals ?? DECIMAL_PLACES);
+  const initial = formatAmountValue(opts.value ?? 0, decimals());
   if (initial.text) input.value = initial.text;
 
   let lastText = input.value;
@@ -324,7 +324,7 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
     const end = input.selectionEnd ?? start;
     lastCaret = start;
     const data = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
-    const decision = resolveBeforeAmountInput(input.value, start, end, e.inputType, data, decimals);
+    const decision = resolveBeforeAmountInput(input.value, start, end, e.inputType, data, decimals());
 
     if (decision.action === 'prevent') {
       if (e.cancelable) e.preventDefault();
@@ -344,12 +344,12 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
     const inputType = typeof InputEvent !== 'undefined' && typeof uiEvent.instanceOf === 'function' && uiEvent.instanceOf(InputEvent)
       ? uiEvent.inputType
       : '';
-    const resolved = resolveAfterAmountInput(raw, caret, inputType, lastText, lastCaret, decimals);
+    const resolved = resolveAfterAmountInput(raw, caret, inputType, lastText, lastCaret, decimals());
     commit(resolved.text, resolved.caret, resolved.shouldUpdateDom, parseAmount(resolved.text));
   });
 
   input.addEventListener('blur', () => {
-    const formatted = formatAmountOnBlur(input.value, decimals);
+    const formatted = formatAmountOnBlur(input.value, decimals());
     input.value = formatted.text;
     lastText = formatted.text;
     lastCaret = formatted.text.length;
@@ -360,7 +360,7 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
   return {
     input,
     set: (value: number) => {
-      const formatted = formatAmountValue(value, decimals);
+      const formatted = formatAmountValue(value, decimals());
       input.value = formatted.text;
       lastText = formatted.text;
       lastCaret = formatted.text.length;

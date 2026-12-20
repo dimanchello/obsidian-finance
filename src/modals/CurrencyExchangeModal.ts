@@ -86,21 +86,26 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
     }
     const tr = this.tr;
 
-    if (this.type === CurrencyOperationType.SELL || this.type === CurrencyOperationType.SPEND) {
-      const balance = getCurrencyBalance(this.options.exchanges, this.entity.targetCurrency);
-      const balanceDiv = form.createDiv('finance-currency-balance-hint finance-full-width');
-      balanceDiv.setText(tr.availableBalance
-        .replace('{amount}', balance.toFixed(currencyAmountDecimals(this.entity.targetCurrency)))
-        .replace('{currency}', this.entity.targetCurrency || '?'));
-    }
+    const balanceHint = (this.type === CurrencyOperationType.SELL || this.type === CurrencyOperationType.SPEND)
+      ? form.createDiv('finance-currency-balance-hint finance-full-width')
+      : undefined;
+    const updateBalanceHint = () => {
+      if (!balanceHint) return;
+      const currency = this.entity.targetCurrency;
+      const balance = getCurrencyBalance(this.options.exchanges, currency);
+      balanceHint.setText(tr.availableBalance
+        .replace('{amount}', balance.toFixed(currencyAmountDecimals(currency)))
+        .replace('{currency}', currency || '?'));
+    };
+    updateBalanceHint();
 
     const amountRow = form.createDiv('finance-form-row finance-full-width');
 
     const tgtAmtG = amountRow.createDiv('finance-field-group finance-amount-group');
-    tgtAmtG.createEl('label', { text: this.targetAmountLabel(), cls: CSS_CLASS.FINANCE_FIELD_LABEL });
+    const targetLabel = tgtAmtG.createEl('label', { text: this.targetAmountLabel(), cls: CSS_CLASS.FINANCE_FIELD_LABEL });
     this.targetAmountHandle = createAmountInput(tgtAmtG, {
       value: this.entity.targetAmount,
-      decimals: currencyAmountDecimals(this.entity.targetCurrency),
+      decimals: () => currencyAmountDecimals(this.entity.targetCurrency),
       onChange: v => {
         this.entity.targetAmount = v;
         this.markFieldEdited('targetAmount');
@@ -137,18 +142,29 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
       this.entity.time = t;
     });
 
-    buildComboboxField(rowDateTimeCurrency, tr.currency, this.entity.targetCurrency,
+    let rateLabel: HTMLElement | undefined;
+    const refreshCurrencyLabels = () => {
+      targetLabel.setText(this.targetAmountLabel());
+      rateLabel?.setText(this.rateLabelText());
+      updateBalanceHint();
+    };
+    const currencyInput = buildComboboxField(rowDateTimeCurrency, tr.currency, this.entity.targetCurrency,
       () => this.options.currencies, v => {
+        // This fires on every keystroke. Never round the draft amount or replace
+        // the input while the currency code is only partially typed.
         this.entity.targetCurrency = v;
-        this.entity.targetAmount = roundCurrencyAmount(this.entity.targetAmount, v);
+        const previousRate = this.entity.exchangeRate;
         this.autofillFromHistoryByCurrency();
-        this.rebuildForm();
-        this.recalculateFields();
+        providerInput.value = this.entity.provider;
+        if (this.rateInput && previousRate !== this.entity.exchangeRate) {
+          this.rateInput.value = String(this.entity.exchangeRate);
+        }
+        refreshCurrencyLabels();
       });
 
     if (this.type === CurrencyOperationType.BUY || this.type === CurrencyOperationType.SELL) {
       const rowRateFee = form.createDiv('finance-form-row finance-full-width');
-      this.buildRateField(rowRateFee);
+      rateLabel = this.buildRateField(rowRateFee);
       this.buildFeeField(rowRateFee);
     }
 
@@ -157,10 +173,15 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
     if (this.type === CurrencyOperationType.ADD) providerLabel = tr.sourceLabel;
     if (this.type === CurrencyOperationType.SPEND) providerLabel = tr.whereSpent;
 
-    buildComboboxField(rowProvider, providerLabel, this.entity.provider,
+    const providerInput = buildComboboxField(rowProvider, providerLabel, this.entity.provider,
       () => this.options.providers, v => {
         this.entity.provider = v;
+        const previousCurrency = this.entity.targetCurrency;
         this.autofillFromHistoryByProvider();
+        if (previousCurrency !== this.entity.targetCurrency) {
+          currencyInput.value = this.entity.targetCurrency;
+          refreshCurrencyLabels();
+        }
       });
 
     if (this.type === CurrencyOperationType.ADD || this.type === CurrencyOperationType.SPEND) {
@@ -207,18 +228,16 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
     return tr.placeholderSpend;
   }
 
-  /** Changing the currency changes which fields apply, so the whole form is rebuilt. */
-  private rebuildForm(): void {
-    this.formEl.empty();
-    this.buildForm(this.formEl);
+  private rateLabelText(): string {
+    return this.tr.rateLabel
+      .replace('{currency}', this.entity.targetCurrency || '?')
+      .replace('{accountCurrency}', this.options.accountCurrency);
   }
 
-  private buildRateField(grid: HTMLElement): void {
+  private buildRateField(grid: HTMLElement): HTMLElement {
     const rateG = grid.createDiv('finance-field-group');
-    rateG.createEl('label', {
-      text: this.tr.rateLabel
-        .replace('{currency}', this.entity.targetCurrency || '?')
-        .replace('{accountCurrency}', this.options.accountCurrency),
+    const label = rateG.createEl('label', {
+      text: this.rateLabelText(),
       cls: CSS_CLASS.FINANCE_FIELD_LABEL,
     });
     const rateInput = rateG.createEl('input', {
@@ -233,6 +252,7 @@ export class CurrencyExchangeModal extends EntityModal<CurrencyExchange> {
       this.markFieldEdited('exchangeRate');
       this.recalculateFields();
     });
+    return label;
   }
 
   private buildFeeField(grid: HTMLElement): void {
