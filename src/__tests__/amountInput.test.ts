@@ -8,7 +8,7 @@ import {
   resolveBeforeAmountInput,
   resolveAfterAmountInput,
 } from '../ui/AmountInput';
-import { STRING_SEPARATOR } from '../constants';
+import { BITCOIN_DECIMAL_PLACES, STRING_SEPARATOR } from '../constants';
 import { fmtAmount } from '../utils';
 
 const NBSP = STRING_SEPARATOR.NBSP;
@@ -309,5 +309,26 @@ describe('resolveAfterAmountInput', () => {
       caret: 3,
       shouldUpdateDom: true,
     });
+  });
+});
+
+describe('Bitcoin amount input precision', () => {
+  const pasted = '0.00275001';
+  const display = '0,00275001';
+
+  it('accepts a pasted eight-decimal target amount', () => {
+    expect(resolveAfterAmountInput(pasted, pasted.length, AMOUNT_INPUT_TYPE.INSERT_FROM_PASTE, '', 0, BITCOIN_DECIMAL_PLACES).text).toBe(display);
+  });
+
+  it('preserves all eight places when the input loses focus', () => {
+    expect(formatAmountOnBlur(display, BITCOIN_DECIMAL_PLACES)).toEqual({ value: 0.00275001, text: display });
+  });
+
+  it('formats a single satoshi without scientific notation', () => {
+    expect(formatAmountValue(0.00000001, BITCOIN_DECIMAL_PLACES)).toEqual({ value: 0.00000001, text: '0,00000001' });
+  });
+
+  it('keeps the existing two-decimal default', () => {
+    expect(formatAmountOnBlur('1,239')).toEqual({ value: 1.23, text: '1,23' });
   });
 });

@@ -23,7 +23,7 @@ import {
   type FinanceRecord,
 } from '../types';
 import type { Locale, Translations } from '../i18n';
-import { fmt, fmtDate } from '../utils';
+import { fmt, fmtCurrencyAmount, fmtDate } from '../utils';
 import { getCurrencyBalances } from './currencyBalance';
 import { toDateTimeLocalStr } from './dateMath';
 import { isDebtOpen } from './entityLifecycle';
@@ -2171,7 +2171,7 @@ function buildCurrencyBodyHtml(params: {
     .map(([cur, metrics]) => `
       <div class="summary-card">
         <div class="summary-label">${escapeHtml(cur)} (${escapeHtml(tr.avgRate)}: ${metrics.averageBuyRate.toFixed(DECIMAL_PLACES)})</div>
-        <div class="summary-value">${escapeHtml(fmt(metrics.balance, cur))}</div>
+        <div class="summary-value">${escapeHtml(fmtCurrencyAmount(metrics.balance, cur))}</div>
       </div>`)
     .join('');
 
@@ -2182,7 +2182,7 @@ function buildCurrencyBodyHtml(params: {
           <td class="col-date" data-label="${escapeHtml(tr.date)}">${escapeHtml(fmtDate(ex.date, ex.time))}</td>
           <td data-label="${escapeHtml(tr.type)}"><span class="badge ${ex.type}">${escapeHtml(opLabel)}</span></td>
           <td data-label="${escapeHtml(tr.targetCurrency)}">${escapeHtml(ex.targetCurrency)}</td>
-          <td class="amount" data-label="${escapeHtml(tr.targetAmount)}">${escapeHtml(fmt(ex.targetAmount, ex.targetCurrency))}</td>
+          <td class="amount" data-label="${escapeHtml(tr.targetAmount)}">${escapeHtml(fmtCurrencyAmount(ex.targetAmount, ex.targetCurrency))}</td>
           <td class="amount" data-label="${escapeHtml(tr.exchangeRate)}">${ex.exchangeRate}</td>
           <td class="amount" data-label="${escapeHtml(tr.amount)}">${escapeHtml(fmt(ex.amountInAccountCurrency, currency))}</td>
           <td data-label="${escapeHtml(tr.provider)}">${ex.provider ? escapeHtml(ex.provider) : '<span class="muted">&mdash;</span>'}</td>

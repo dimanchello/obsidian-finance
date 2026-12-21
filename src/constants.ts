@@ -242,6 +242,8 @@ export const SORT_DIR = {
 export const MONTHS_IN_QUARTER = 3;
 export const MONTHS_IN_YEAR = 12;
 export const DECIMAL_PLACES = 2;
+export const BITCOIN_DECIMAL_PLACES = 8;
+export const BITCOIN_CURRENCY = { BTC: 'BTC', WRAPPED: 'cbBTC' } as const;
 export const PERCENT_DECIMALS = 1;
 export const DIGIT_CHARS = '0123456789';
 

@@ -5,14 +5,11 @@ import {
   INPUT_ATTR,
   STRING_SEPARATOR,
 } from '../constants';
-import { round2 } from '../domain/money';
 import { fmtAmount, parseAmount } from '../utils';
 
 const SIGNIFICANT_CHAR_RE = /[\d.,]/;
 const DIGIT_CHAR_RE = /\d/;
 const THOUSANDS_GROUP_RE = /\B(?=(\d{3})+(?!\d))/g;
-/** Above 1e21, `String(n)` switches to scientific notation; format via locale instead. */
-const SCIENTIFIC_NOTATION_THRESHOLD = 1e21;
 
 export const AMOUNT_INPUT_TYPE = {
   INSERT_TEXT: 'insertText',
@@ -50,11 +47,16 @@ function caretAtSignificantCount(formatted: string, significantCount: number): n
   return formatted.length;
 }
 
-function formatRoundedPositive(rounded: number): string {
-  const raw = rounded >= SCIENTIFIC_NOTATION_THRESHOLD
-    ? rounded.toLocaleString(DEFAULT_NUMBER_LOCALE, { useGrouping: false, maximumFractionDigits: DECIMAL_PLACES })
-    : String(rounded);
-  return fmtAmount(raw);
+function roundAmount(value: number, decimals: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const scale = 10 ** decimals;
+  return Number.isInteger(value) ? value : Math.round(value * scale) / scale;
+}
+
+function formatRoundedPositive(rounded: number, decimals: number): string {
+  // Locale formatting without grouping avoids scientific notation for a single satoshi.
+  const raw = rounded.toLocaleString(DEFAULT_NUMBER_LOCALE, { useGrouping: false, maximumFractionDigits: decimals });
+  return fmtAmount(raw, decimals);
 }
 
 /**
@@ -71,7 +73,7 @@ export function caretAfterFormat(raw: string, caret: number, formatted: string):
  * Normalizes live user input for amount fields while preserving partial decimal
  * entry (`0,`, `1,`, `,5` -> `0,5`) and keeping the caret position aligned.
  */
-export function normalizeAmountInput(raw: string, caret = raw.length): NormalizedAmount {
+export function normalizeAmountInput(raw: string, caret = raw.length, decimals = DECIMAL_PLACES): NormalizedAmount {
   const safeCaret = Number.isFinite(caret) ? Math.max(0, Math.min(caret, raw.length)) : raw.length;
   let intDigits = '';
   let decDigits = '';
@@ -86,7 +88,7 @@ export function normalizeAmountInput(raw: string, caret = raw.length): Normalize
       if (!hasSep) {
         intDigits += ch;
         kept = true;
-      } else if (decDigits.length < DECIMAL_PLACES) {
+      } else if (decDigits.length < decimals) {
         decDigits += ch;
         kept = true;
       }
@@ -123,30 +125,30 @@ export function normalizeAmountInput(raw: string, caret = raw.length): Normalize
  * Formats a numeric value for programmatic initialization / `set()`.
  * Non-finite or non-positive numbers collapse to `0` and an empty display string.
  */
-export function formatAmountValue(value: number): { value: number; text: string } {
+export function formatAmountValue(value: number, decimals = DECIMAL_PLACES): { value: number; text: string } {
   if (!Number.isFinite(value) || value <= 0) {
     return { value: 0, text: '' };
   }
-  const rounded = Number.isInteger(value) ? value : round2(value);
+  const rounded = roundAmount(value, decimals);
   if (rounded <= 0) {
     return { value: 0, text: '' };
   }
-  return { value: rounded, text: formatRoundedPositive(rounded) };
+  return { value: rounded, text: formatRoundedPositive(rounded, decimals) };
 }
 
 /**
  * Formats field text on blur. Explicitly typed zero (`0`, `000`, `0,`) stays `'0'`
  * rather than disappearing, while an empty field stays `''`.
  */
-export function formatAmountOnBlur(raw: string): { value: number; text: string } {
-  const { text: normalized } = normalizeAmountInput(raw, raw.length);
+export function formatAmountOnBlur(raw: string, decimals = DECIMAL_PLACES): { value: number; text: string } {
+  const { text: normalized } = normalizeAmountInput(raw, raw.length, decimals);
   if (!normalized) {
     return { value: 0, text: '' };
   }
   const rawParsed = parseAmount(normalized);
-  const parsed = Number.isInteger(rawParsed) ? rawParsed : round2(rawParsed);
+  const parsed = roundAmount(rawParsed, decimals);
   if (parsed > 0) {
-    return { value: parsed, text: formatRoundedPositive(parsed) };
+    return { value: parsed, text: formatRoundedPositive(parsed, decimals) };
   }
   return { value: 0, text: INPUT_ATTR.PLACEHOLDER_ZERO };
 }
@@ -163,6 +165,7 @@ export function resolveBeforeAmountInput(
   selectionEnd: number,
   inputType: string,
   data: string,
+  decimals = DECIMAL_PLACES,
 ): BeforeAmountInputDecision {
   if (inputType === AMOUNT_INPUT_TYPE.DELETE_BACKWARD) {
     if (
@@ -171,7 +174,7 @@ export function resolveBeforeAmountInput(
       value[selectionStart - 1] === STRING_SEPARATOR.NBSP
     ) {
       const nextRaw = value.slice(0, selectionStart - 2) + value.slice(selectionStart - 1);
-      const normalized = normalizeAmountInput(nextRaw, selectionStart - 2);
+      const normalized = normalizeAmountInput(nextRaw, selectionStart - 2, decimals);
       return { action: 'replace', text: normalized.text, caret: normalized.caret };
     }
     return { action: 'allow' };
@@ -184,7 +187,7 @@ export function resolveBeforeAmountInput(
       value[selectionStart] === STRING_SEPARATOR.NBSP
     ) {
       const nextRaw = value.slice(0, selectionStart + 1) + value.slice(selectionStart + 2);
-      const normalized = normalizeAmountInput(nextRaw, selectionStart);
+      const normalized = normalizeAmountInput(nextRaw, selectionStart, decimals);
       return { action: 'replace', text: normalized.text, caret: normalized.caret };
     }
     return { action: 'allow' };
@@ -201,7 +204,7 @@ export function resolveBeforeAmountInput(
       }
       if (selectionStart === 0 && selectionEnd === 0) {
         const digitsAfter = value.slice(selectionEnd).replace(/\D/g, '').length;
-        if (digitsAfter > DECIMAL_PLACES) {
+        if (digitsAfter > decimals) {
           return { action: 'prevent' };
         }
       }
@@ -221,6 +224,7 @@ export function resolveAfterAmountInput(
   inputType: string,
   lastText: string,
   lastCaret: number,
+  decimals = DECIMAL_PLACES,
 ): ResolvedAmountInput {
   let nextRaw = raw;
   let nextCaret = caret;
@@ -243,12 +247,12 @@ export function resolveAfterAmountInput(
     nextCaret === 1 &&
     (nextRaw.startsWith(STRING_SEPARATOR.COMMA) || nextRaw.startsWith(STRING_SEPARATOR.DOT)) &&
     nextRaw.slice(1) === lastText &&
-    lastText.replace(/\D/g, '').length > DECIMAL_PLACES
+    lastText.replace(/\D/g, '').length > decimals
   ) {
     return { text: lastText, caret: 0, shouldUpdateDom: true };
   }
 
-  const normalized = normalizeAmountInput(nextRaw, nextCaret);
+  const normalized = normalizeAmountInput(nextRaw, nextCaret, decimals);
 
   if (
     raw.length > 0 &&
@@ -273,6 +277,7 @@ export function resolveAfterAmountInput(
 export interface AmountInputOptions {
   value?: number | undefined;
   placeholder?: string;
+  decimals?: number | (() => number);
   onChange: (value: number) => void;
   /** Called after blur re-formats the field (e.g. to update colouring). */
   onBlur?: () => void;
@@ -297,7 +302,8 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
   input.setAttribute('placeholder', opts.placeholder ?? INPUT_ATTR.PLACEHOLDER_ZERO);
   input.setAttribute('autocomplete', INPUT_ATTR.AUTOCOMPLETE_OFF);
 
-  const initial = formatAmountValue(opts.value ?? 0);
+  const decimals = () => typeof opts.decimals === 'function' ? opts.decimals() : (opts.decimals ?? DECIMAL_PLACES);
+  const initial = formatAmountValue(opts.value ?? 0, decimals());
   if (initial.text) input.value = initial.text;
 
   let lastText = input.value;
@@ -318,7 +324,7 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
     const end = input.selectionEnd ?? start;
     lastCaret = start;
     const data = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
-    const decision = resolveBeforeAmountInput(input.value, start, end, e.inputType, data);
+    const decision = resolveBeforeAmountInput(input.value, start, end, e.inputType, data, decimals());
 
     if (decision.action === 'prevent') {
       if (e.cancelable) e.preventDefault();
@@ -338,12 +344,12 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
     const inputType = typeof InputEvent !== 'undefined' && typeof uiEvent.instanceOf === 'function' && uiEvent.instanceOf(InputEvent)
       ? uiEvent.inputType
       : '';
-    const resolved = resolveAfterAmountInput(raw, caret, inputType, lastText, lastCaret);
+    const resolved = resolveAfterAmountInput(raw, caret, inputType, lastText, lastCaret, decimals());
     commit(resolved.text, resolved.caret, resolved.shouldUpdateDom, parseAmount(resolved.text));
   });
 
   input.addEventListener('blur', () => {
-    const formatted = formatAmountOnBlur(input.value);
+    const formatted = formatAmountOnBlur(input.value, decimals());
     input.value = formatted.text;
     lastText = formatted.text;
     lastCaret = formatted.text.length;
@@ -354,7 +360,7 @@ export function createAmountInput(parent: HTMLElement, opts: AmountInputOptions)
   return {
     input,
     set: (value: number) => {
-      const formatted = formatAmountValue(value);
+      const formatted = formatAmountValue(value, decimals());
       input.value = formatted.text;
       lastText = formatted.text;
       lastCaret = formatted.text.length;
