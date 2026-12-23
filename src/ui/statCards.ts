@@ -39,6 +39,8 @@ export interface SummaryCardItem {
   title: string;
   main: string;
   sub: string;
+  /** Optional second line kept on one line (e.g. "~ equivalent amount"). */
+  subTail?: string | undefined;
   mod?: string;
 }
 
@@ -57,5 +59,8 @@ export function renderSummaryCard(
   const content = card.createDiv('finance-debt-summary-content');
   content.createDiv({ text: opts.main, cls: 'finance-debt-summary-main' });
   content.createDiv({ text: opts.sub, cls: 'finance-debt-summary-sub' });
+  if (opts.subTail) {
+    content.createDiv({ text: opts.subTail, cls: 'finance-debt-summary-sub finance-debt-summary-sub-tail' });
+  }
   return card;
 }

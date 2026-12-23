@@ -245,16 +245,17 @@ export class CurrencyTab {
     balances.forEach((metrics, currency) => {
       if (metrics.balance === 0) return;
 
-      let subText = `${this.tr.averageRate}: ${metrics.averageBuyRate.toFixed(2)}`;
-      if (metrics.averageBuyRate > 0 && this.ctx.data) {
-        subText += ` · ~ ${this.ctx.fmt(metrics.balance * metrics.averageBuyRate)}`;
-      }
+      const subText = `${this.tr.averageRate}: ${metrics.averageBuyRate.toFixed(2)}`;
+      const subTail = metrics.averageBuyRate > 0 && this.ctx.data
+        ? `~ ${this.ctx.fmt(metrics.balance * metrics.averageBuyRate)}`
+        : undefined;
 
       renderSummaryCard(summary, {
         icon: '💱',
         title: currency,
         main: fmtCurrencyAmount(metrics.balance, currency),
         sub: subText,
+        subTail,
         mod: 'finance-stat-deposit-active',
       });
     });
